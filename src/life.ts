@@ -39,8 +39,27 @@ const COMPOST_THIRST = 0.4; // water saved on rich ground
 
 // Seconds to full size, the tallest a plant gets, and how long it lives on its own (water extends it).
 const MATURE_S: Record<Species, number> = { tree: 46, fern: 20, slime: 12, mushroom: 24 };
-const HEIGHT: Record<Species, number> = { tree: 230, fern: 96, slime: 46, mushroom: 84 };
+const HEIGHT: Record<Species, number> = { tree: 330, fern: 96, slime: 46, mushroom: 84 };
 const LIFE_S: Record<Species, number> = { tree: 160, fern: 120, slime: 80, mushroom: 100 };
+// Trees live longer in company: each other plant within COMPANION_REACH adds to their life, up to a full set.
+const COMPANION_REACH = 130;
+const COMPANION_COUNT = 4; // this many neighbours give the full bonus
+const COMPANION_BONUS = 0.8; // a tree with full company lives this much longer (1.8x)
+const SIZE_BONUS = 1.5; // a full-grown tree lives this much longer again (2.5x), so big trees last longest
+
+export function companionsOf(g: Garden, p: Plant): number {
+  let n = 0;
+  for (const q of g.plants) if (q !== p && Math.abs(q.x - p.x) <= COMPANION_REACH) n++;
+  return n;
+}
+
+// How long this plant may live, in seconds. Only trees gain from company.
+export function lifeOf(g: Garden, p: Plant): number {
+  if (p.species !== 'tree') return LIFE_S[p.species];
+  const size = 1 + SIZE_BONUS * p.grow;
+  const company = 1 + COMPANION_BONUS * Math.min(1, companionsOf(g, p) / COMPANION_COUNT);
+  return LIFE_S.tree * size * company;
+}
 
 // Spring grows fast, winter stops growing. Thirst is how fast water runs out, per season.
 const GROWTH: Record<Season, number> = { spring: 1.3, summer: 1, autumn: 0.4, winter: 0 };
@@ -91,6 +110,7 @@ export interface Flake {
 }
 
 export interface Garden {
+  worldSeed: number; // the seed of this garden: it shapes the trees and the land
   time: number;
   nextId: number;
   rng: () => number;
@@ -103,6 +123,19 @@ export interface Garden {
   flakes: Flake[];
   born: number;
   died: number;
+  rainDrops: number; // fraction of the next raindrop, so drops fall at a steady rate
+  animals: Animal[]; // mice on the ground and squirrels in the trees
+  easy: boolean; // easy: plants spread naturally (wind and falling seeds); hard: they only grow where planted
+}
+
+export interface Animal {
+  id: number;
+  kind: 'mouse' | 'squirrel';
+  x: number;
+  y: number;
+  dir: number; // -1 left, 1 right (mice)
+  t: number; // seconds since it came
+  tree: number; // squirrels: the id of the tree it climbs
 }
 
 export function mulberry32(seed: number): () => number {
@@ -187,6 +220,7 @@ function slot(g: Garden, species: Species, x: number, grow: number): void {
 
 export function newGarden(seed: number): Garden {
   const g: Garden = {
+    worldSeed: seed,
     time: 0,
     nextId: 1,
     rng: mulberry32(seed),
@@ -199,21 +233,33 @@ export function newGarden(seed: number): Garden {
     flakes: [],
     born: 0,
     died: 0,
+    rainDrops: 0,
+    animals: [],
+    easy: true,
   };
-  // A composed opening scene, read left to right: a young fern at the edge, a tall tree just left of
-  // centre, a fern in front of it, a slime pool on the right, and a pair of mushrooms at the far right.
-  // Taller and bigger plants sit behind and near the middle, so the eye lands on the tree.
-  slot(g, 'fern', W * 0.07, 0.5);
-  slot(g, 'tree', W * 0.2, 0.5);
-  slot(g, 'fern', W * 0.3, 0.6);
-  slot(g, 'tree', W * 0.36, 0.95);
-  slot(g, 'slime', W * 0.45, 0.5);
-  slot(g, 'fern', W * 0.5, 0.8);
-  slot(g, 'slime', W * 0.66, 0.85);
-  slot(g, 'mushroom', W * 0.74, 0.4);
-  slot(g, 'mushroom', W * 0.82, 0.7);
-  slot(g, 'mushroom', W * 0.88, 0.45);
-  slot(g, 'fern', W * 0.95, 0.6);
+  // A random opening garden, drawn from the seed in this order:
+  // 1. how many plants there are to start with (6 to 20);
+  // 2. how many of each species: the most numerous species takes 0 to 100% of what is left, then the next most,
+  //    then the third, and the last species gets whatever remains. The species are ranked by count, most first;
+  // 3. where each plant stands: the first plant gets a random place on the map, then the next, and so on.
+  const total = 6 + Math.floor(g.rng() * 15);
+  const order = [...SPECIES].sort(() => g.rng() - 0.5);
+  const counts: number[] = [];
+  let left = total;
+  for (let i = 0; i < order.length - 1; i++) {
+    const n = Math.floor(g.rng() * (left + 1));
+    counts.push(n);
+    left -= n;
+  }
+  counts.push(left);
+  counts.sort((a, b) => b - a);
+  const margin = 30;
+  order.forEach((species, i) => {
+    for (let k = 0; k < (counts[i] ?? 0); k++) {
+      const x = margin + g.rng() * (W - 2 * margin);
+      sow(g, species, x, 0.5 + g.rng() * 0.5);
+    }
+  });
   return g;
 }
 
@@ -340,7 +386,10 @@ export function richnessAt(g: Garden, x: number): number {
 const RAIN_CYCLE_S = 50;
 const RAIN_LENGTH_S = 14;
 const RAIN_CHANCE = 0.55; // a cycle rains when its roll is below this
-const RAIN_WATER = 0.02; // water per second at full rain
+// Each raindrop waters the plants within RAIN_REACH of where it lands, like one pass of the watering can.
+const RAIN_DROPS_PER_S = 4; // drops per second at full rain
+const RAIN_DROP = 0.06; // water a drop gives each plant in reach
+const RAIN_REACH = 60;
 
 // How hard it is raining now, from 0 (dry) to 1 (full rain), with a soft start and end.
 export function rainIntensity(g: Garden): number {
@@ -360,8 +409,15 @@ export function tick(g: Garden, dt: number): void {
   const thirst = THIRST[season];
   const rain = rainIntensity(g);
 
+  if (rain > 0) {
+    g.rainDrops += rain * RAIN_DROPS_PER_S * dt;
+    while (g.rainDrops >= 1) {
+      g.rainDrops -= 1;
+      waterNear(g, g.rng() * W, RAIN_REACH, RAIN_DROP);
+    }
+  }
+
   for (const p of g.plants) {
-    p.energy = Math.min(1, p.energy + rain * RAIN_WATER * dt);
     const rich = Math.max(richnessAt(g, p.x), fertilizedAt(g, p.x));
     const warm = mulchAt(g, p.x);
     // Under mulch, winter still lets a plant grow a little, and it loses less water.
@@ -376,19 +432,65 @@ export function tick(g: Garden, dt: number): void {
   }
 
   // Death: thirst or old age. A dead plant turns into compost and may drop a seed nearby.
-  const gone = g.plants.filter((p) => p.energy <= 0 || p.age >= LIFE_S[p.species]);
+  const gone = g.plants.filter((p) => p.energy <= 0 || p.age >= lifeOf(g, p));
   if (gone.length > 0) {
     g.plants = g.plants.filter((p) => !gone.includes(p));
     g.died += gone.length;
     for (const p of gone) {
       g.compost.push({ x: p.x, t: 0 });
-      if (g.rng() < 0.6) sow(g, p.species, p.x + (g.rng() - 0.5) * 120);
+      if (g.easy && g.rng() < 0.6) sow(g, p.species, p.x + (g.rng() - 0.5) * 120);
     }
   }
 
+  // Grown trees spread sideways in easy mode: now and then a full-grown tree drops a seedling a little to one side.
+  if (g.easy && season !== 'winter') {
+    for (const p of [...g.plants]) {
+      if (p.species === 'tree' && p.grow > 0.8 && g.rng() < dt * 0.02) {
+        const side = g.rng() < 0.5 ? -1 : 1;
+        sow(g, 'tree', p.x + side * (40 + g.rng() * 70), 0.05);
+      }
+    }
+  }
+
+  // Animals: squirrels climb trees (most of them), and the odd mouse runs along the ground. They come in spring, summer and autumn,
+  // and sleep through winter. Nothing comes before the first minute, so the garden can get going.
+  if (season === 'winter') {
+    g.animals = [];
+  } else if (g.time > 60) {
+    const mice = g.animals.filter((a) => a.kind === 'mouse').length;
+    const squirrels = g.animals.filter((a) => a.kind === 'squirrel').length;
+    if (mice < 1 && g.plants.length > 0 && g.rng() < dt * 0.01) {
+      g.animals.push({ id: g.nextId++, kind: 'mouse', x: 40 + g.rng() * (W - 80), y: GROUND_Y - 4, dir: g.rng() < 0.5 ? -1 : 1, t: 0, tree: 0 });
+    }
+    const trees = g.plants.filter((p) => p.species === 'tree' && p.grow > 0.6);
+    const tree = trees[Math.floor(g.rng() * trees.length)];
+    if (squirrels < 5 && tree !== undefined && g.rng() < dt * 0.06) {
+      g.animals.push({ id: g.nextId++, kind: 'squirrel', x: tree.x, y: GROUND_Y - 4, dir: 1, t: 0, tree: tree.id });
+    }
+  }
+  for (const a of g.animals) {
+    a.t += dt;
+    if (a.kind === 'mouse') {
+      a.x += a.dir * 26 * dt;
+      if (a.x < 20 || a.x > W - 20) a.dir = -a.dir;
+      if (g.rng() < dt * 0.3) a.dir = -a.dir;
+    } else {
+      const tree = g.plants.find((p) => p.id === a.tree);
+      if (tree !== undefined) {
+        // Climb the trunk over three seconds, then sit in the crown.
+        const top = GROUND_Y - heightOf(tree) * 0.85;
+        a.x = tree.x + 4;
+        a.y = GROUND_Y - 4 - (GROUND_Y - 4 - top) * Math.min(1, a.t / 3);
+      } else {
+        a.t = Infinity; // its tree is gone, so it leaves
+      }
+    }
+  }
+  g.animals = g.animals.filter((a) => a.t < (a.kind === 'mouse' ? 25 : 18));
+
   // Wind carries a seed now and then, so a garden with no one watching does not die out at once.
   const parent = g.plants[Math.floor(g.rng() * g.plants.length)];
-  if (parent !== undefined && season !== 'winter' && g.rng() < dt * 0.05) {
+  if (parent !== undefined && season !== 'winter' && g.easy && g.rng() < dt * 0.15) {
     const species = SPECIES[Math.floor(g.rng() * SPECIES.length)] ?? 'tree';
     sow(g, species, parent.x + (g.rng() - 0.5) * 300);
   }

@@ -22,6 +22,8 @@ import {
   nearestPlant,
   newGarden,
   fertilizedAt,
+  lifeOf,
+  rainIntensity,
   richnessAt,
   sceneFor,
   secondsIntoSeason,
@@ -50,6 +52,15 @@ function emptyGarden(seed = 1): Garden {
   g.born = 0;
   g.died = 0;
   return g;
+}
+
+// The first moment from t on where the next 20 seconds have no rain, so a test sees only the thirst.
+function dryStart(g: Garden, t: number): number {
+  for (let start = t; ; start += 1) {
+    let dry = true;
+    for (let k = 0; k <= 20 && dry; k++) dry = rainIntensity({ ...g, time: start + k }) === 0;
+    if (dry) return start;
+  }
 }
 
 // Put the game clock at the start of a season (season index 0 = spring).
@@ -299,6 +310,7 @@ describe('mulch', () => {
     for (const p of g.plants) p.energy = 1;
     layMulch(g, 200);
     atSeason(g, 1);
+    g.time = dryStart(g, g.time);
     advance(g, 20);
     const warm = g.plants.find((p) => p.x === 200);
     const cold = g.plants.find((p) => p.x === 650);
@@ -492,6 +504,25 @@ describe('the land, from the seed', () => {
   });
 });
 
+describe('rain waters the plants where it falls', () => {
+  it('during a shower the plants gain water, and in winter it does not rain', () => {
+    const g = emptyGarden();
+    sow(g, 'fern', 400, 0.6);
+    const plant = g.plants[0];
+    assert.ok(plant);
+    plant.energy = 0.1;
+    // Start of a spring shower: the first cycle that rains.
+    let t = 0;
+    while (rainIntensity({ ...g, time: t }) === 0) t += 1;
+    g.time = t;
+    for (let i = 0; i < 30 * 8; i++) tick(g, 1 / 30);
+    assert.ok(plant.energy > 0.1, 'rain adds water to the plant');
+    const winter = emptyGarden();
+    winter.time = 3 * SEASON_S + 1;
+    assert.equal(rainIntensity(winter), 0);
+  });
+});
+
 describe('watered mulch becomes fertilizer', () => {
   it('watering with the can feeds the mulch within reach, and only that mulch', () => {
     const g = emptyGarden();
@@ -521,5 +552,155 @@ describe('watered mulch becomes fertilizer', () => {
     assert.ok(growth(0) > plain(0), 'spring');
     assert.ok(growth(1) > plain(1), 'summer');
     assert.equal(fertilizedAt(emptyGarden(), 300), 0);
+  });
+});
+
+describe('trees live longer in company', () => {
+  it('a tree with other plants around it lives longer than a lonely one', () => {
+    const lonely = emptyGarden();
+    sow(lonely, 'tree', 400, 1);
+    const alone = lonely.plants[0];
+    assert.ok(alone);
+    const crowd = emptyGarden();
+    sow(crowd, 'tree', 400, 1);
+    for (const x of [360, 380, 420, 440]) sow(crowd, 'fern', x, 1);
+    const grove = crowd.plants[0];
+    assert.ok(grove);
+    assert.ok(lifeOf(crowd, grove) > lifeOf(lonely, alone));
+  });
+
+  it('other species do not change the life of a fern', () => {
+    const g = emptyGarden();
+    sow(g, 'fern', 400, 1);
+    sow(g, 'tree', 420, 1);
+    const fern = g.plants.find((p) => p.species === 'fern');
+    assert.ok(fern);
+    assert.equal(lifeOf(g, fern), lifeOf(emptyGarden(), fern));
+  });
+});
+
+describe('mice and squirrels', () => {
+  it('no animals in the first minute, then mice or squirrels come in spring, and they sleep in winter', () => {
+    const g = emptyGarden();
+    sow(g, 'tree', 400, 1);
+    sow(g, 'fern', 200, 1);
+    let seen = false;
+    for (let i = 0; i < 60 * 30 * 6 && !seen; i++) {
+      tick(g, 1 / 30);
+      if (g.time <= 60) assert.equal(g.animals.length, 0);
+      if (g.animals.length > 0) seen = true;
+    }
+    assert.ok(seen, 'animals arrive after the first minute');
+    tick(g, 0);
+    g.time = 3 * SEASON_S + 1;
+    tick(g, 1 / 30);
+    assert.equal(g.animals.length, 0);
+  });
+
+  it('a squirrel climbs its tree and a mouse stays on the ground', () => {
+    const g = emptyGarden();
+    sow(g, 'tree', 400, 1);
+    g.time = 61;
+    g.animals.push({ id: 900, kind: 'squirrel', x: 400, y: 500, dir: 1, t: 0, tree: g.plants[0]?.id ?? -1 });
+    g.animals.push({ id: 901, kind: 'mouse', x: 100, y: 500, dir: 1, t: 0, tree: 0 });
+    for (let i = 0; i < 30 * 4; i++) tick(g, 1 / 30);
+    const sq = g.animals.find((a) => a.kind === 'squirrel');
+    const mo = g.animals.find((a) => a.kind === 'mouse');
+    assert.ok(sq, 'the squirrel is still around after 4 s');
+    assert.ok(mo, 'the mouse is still around after 4 s');
+    assert.ok(sq.y < GROUND_Y - 100, 'squirrel is up the tree');
+    assert.ok(mo.y > GROUND_Y - 10, 'mouse is on the ground');
+  });
+});
+
+describe('random opening garden', () => {
+  it('starts with 6 to 20 plants, shared out by species from most to least, and each seed differs', () => {
+    const counts = (g: Garden): number[] =>
+      SPECIES.map((sp) => g.plants.filter((p) => p.species === sp).length).sort((a, b) => b - a);
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = newGarden(seed);
+      const total = g.plants.length;
+      assert.ok(total >= 6 && total <= 20, `seed ${seed} starts with ${total}`);
+      const c = counts(g);
+      assert.equal(c.reduce((a, b) => a + b, 0), total);
+      for (const p of g.plants) assert.ok(p.x >= 30 && p.x <= W - 30, 'plants stand on the map');
+      seen.add(g.plants.map((p) => p.x.toFixed(1)).join(','));
+    }
+    assert.ok(seen.size > 35, 'different seeds give different gardens');
+  });
+});
+
+describe('easy and hard mode', () => {
+  it('easy mode spreads plants on its own, hard mode never does', () => {
+    const run = (easy: boolean): number => {
+      const g = emptyGarden();
+      g.easy = easy;
+      sow(g, 'tree', 400, 1);
+      for (const p of g.plants) p.energy = 1;
+      g.time = 0.5;
+      for (let i = 0; i < 30 * 100; i++) {
+        tick(g, 1 / 30);
+        for (const p of g.plants) p.energy = 1;
+      }
+      return g.plants.length;
+    };
+    assert.equal(run(false), 1, 'hard: no seed ever spreads');
+
+    assert.ok(run(true) > 1, 'easy: the wind carries seeds');
+  });
+
+  it('easy mode is the default', () => {
+    assert.equal(newGarden(1).easy, true);
+  });
+});
+
+describe('big trees last longer and spread sideways', () => {
+  it('a full-grown tree outlives a seedling', () => {
+    const g = emptyGarden();
+    sow(g, 'tree', 400, 0.2);
+    sow(g, 'tree', 600, 1);
+    const small = g.plants.find((p) => p.x === 400);
+    const big = g.plants.find((p) => p.x === 600);
+    assert.ok(small && big);
+    assert.ok(lifeOf(g, big) > lifeOf(g, small) * 1.5);
+    assert.ok(lifeOf(g, big) > 200, 'a big tree lives well past 200 seconds');
+  });
+
+  it('a full-grown tree really lives past 200 seconds in the simulation, and dies at its own lifespan', () => {
+    const g = emptyGarden();
+    g.easy = false; // only the one tree, so the test watches just it
+    sow(g, 'tree', 400, 1);
+    const tree = g.plants[0];
+    assert.ok(tree);
+    g.time = 0.5;
+    let ageAtDeath = -1;
+    for (let i = 0; i < 30 * 600 && ageAtDeath < 0; i++) {
+      tick(g, 1 / 30);
+      tree.energy = 1; // watered all along, so only old age can end it
+      if (!g.plants.includes(tree)) ageAtDeath = tree.age;
+      if (tree.age >= 200 && ageAtDeath < 0) assert.ok(g.plants.includes(tree), 'still alive at 200 seconds');
+    }
+    assert.ok(ageAtDeath > 200, `it died at ${ageAtDeath.toFixed(1)} s, after 200`);
+    // Alone and fully grown, its lifespan is 160 x 2.5 = 400 s: it dies on the first step at or past that.
+    assert.ok(ageAtDeath >= 400 && ageAtDeath < 401, `it died at ${ageAtDeath.toFixed(2)} s, expected about 400`);
+  });
+
+  it('in easy mode a full-grown tree drops young trees to its sides, in hard mode it does not', () => {
+    const grow = (easy: boolean): number[] => {
+      const g = emptyGarden();
+      g.easy = easy;
+      sow(g, 'tree', 400, 1);
+      g.time = 0.5;
+      for (let i = 0; i < 30 * 100; i++) {
+        tick(g, 1 / 30);
+        for (const p of g.plants) p.energy = 1;
+      }
+      return g.plants.filter((p) => p.x !== 400 && p.species === 'tree').map((p) => p.x);
+    };
+    assert.deepEqual(grow(false), []);
+    const kids = grow(true);
+    assert.ok(kids.length > 0, 'easy: a tree drops a sapling');
+    assert.ok(kids.some((x) => Math.abs(x - 400) >= 40 && Math.abs(x - 400) <= 110), 'a sapling lands to the side');
   });
 });

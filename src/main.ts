@@ -54,10 +54,23 @@ canvas.width = W * dpr;
 canvas.height = H * dpr;
 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-// ?seed=N gives the same garden every visit. Without it, each visit gets a new one.
+// ?seed=N gives that garden. Without it, the first visit in a tab starts at seed 1, and every reload after that
+// draws a new random seed. The address bar stays plain.
+const FIRST_VISIT_KEY = 'seasonal-foliage.first-visit';
 const params = new URLSearchParams(location.search);
 const seedParam = Number(params.get('seed'));
-const seed = params.has('seed') && Number.isFinite(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
+function defaultSeed(): number {
+  try {
+    if (sessionStorage.getItem(FIRST_VISIT_KEY) === null) {
+      sessionStorage.setItem(FIRST_VISIT_KEY, '1');
+      return 1;
+    }
+  } catch {
+    return 1; // storage refused: always start at seed 1
+  }
+  return Math.floor(Math.random() * 1e9);
+}
+const seed = params.has('seed') && Number.isFinite(seedParam) ? seedParam : defaultSeed();
 const g: Garden = newGarden(seed);
 
 // The link on the left opens this same garden again, so a nice one can be shared or restarted.
@@ -296,6 +309,18 @@ function setSpeed(s: number): void {
 
 for (const b of speedButtons) {
   b.addEventListener('click', () => setSpeed(Number(b.dataset['speed'])));
+}
+
+// Easy: plants spread naturally. Hard: they only grow where they are planted.
+const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]'));
+
+function setMode(easy: boolean): void {
+  g.easy = easy;
+  for (const b of modeButtons) b.setAttribute('aria-pressed', String((b.dataset['mode'] === 'easy') === easy));
+}
+
+for (const b of modeButtons) {
+  b.addEventListener('click', () => setMode(b.dataset['mode'] === 'easy'));
 }
 
 window.addEventListener('keydown', (e) => {

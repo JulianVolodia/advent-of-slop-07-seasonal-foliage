@@ -51,33 +51,74 @@ function emoji(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, s
   ctx.globalAlpha = 1;
 }
 
-function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season): void {
-  const rnd = mulberry32(p.seed);
+// A generated tree. Its shape comes from the tuple (world seed, x position, age stage): the same tree in the
+// same garden always looks the same, and it grows new branches as it ages. Each tree gets its own shade of
+// green or bark, and bark streaks and leaf dots give it texture.
+function treeHash(worldSeed: number, x: number, stage: number): number {
+  return (Math.imul(worldSeed, 0x9e3779b1) ^ Math.imul(Math.round(x), 0x85ebca6b) ^ Math.imul(stage, 0xc2b2ae35)) >>> 0;
+}
+
+// Shade a #rrggbb colour: amt above 0 lightens it, below 0 darkens it.
+function tint(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number): number => Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+}
+
+function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season, worldSeed: number): void {
+  const stage = Math.min(4, Math.floor(p.age / 40)); // a new stage every 40 seconds of age
+  const rnd = mulberry32(treeHash(worldSeed, p.x, stage));
   const trunk = heightOf(p) * 0.26;
-  const colors = season === 'autumn' ? [pal.leaf, pal.leafDark, pal.accent] : [pal.leaf, pal.leafDark];
-  const tipSize = (4 + rnd() * 3) * p.size * Math.min(1, p.grow * 1.5);
+  const depthMax = 4 + Math.min(stage, 2); // 4 to 6 levels of branching
+  const tone = (rnd() - 0.5) * 0.5; // this tree's own shade
+  const greens = [tint(pal.leaf, tone), tint(pal.leafDark, tone)];
+  const colors = season === 'autumn' ? [...greens, pal.accent] : greens;
+  const barkTone = (rnd() - 0.5) * 0.3;
+  const bark = tint(TRUNK, barkTone);
+  const tipSize = (5 + rnd() * 3) * p.size * Math.min(1, p.grow * 1.5);
 
   const branch = (x: number, y: number, len: number, ang: number, depth: number): void => {
     const x2 = x + Math.sin(ang) * len;
     const y2 = y - Math.cos(ang) * len;
-    ctx.strokeStyle = TRUNK;
+    ctx.strokeStyle = depth === 0 ? bark : TRUNK;
     ctx.lineWidth = Math.max(1, (4 - depth) * 2.2 * p.size);
+    // Each segment bends to one side, so the branch curves as it grows instead of running straight.
+    const bend = (rnd() - 0.5) * 0.6 * len;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x2, y2);
+    ctx.quadraticCurveTo((x + x2) / 2 + Math.cos(ang) * bend, (y + y2) / 2 + Math.sin(ang) * bend, x2, y2);
     ctx.stroke();
-    if (depth === 4) {
+    if (depth === depthMax) {
       ctx.fillStyle = colors[Math.floor(rnd() * colors.length)] ?? pal.leaf;
       ctx.beginPath();
       ctx.arc(x2, y2, tipSize, 0, Math.PI * 2);
       ctx.fill();
+      // Leaf texture: a few darker dots on each crown tip.
+      ctx.fillStyle = tint(pal.leafDark, -0.35);
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.arc(x2 + (rnd() - 0.5) * tipSize, y2 + (rnd() - 0.5) * tipSize, 1 + rnd(), 0, Math.PI * 2);
+        ctx.fill();
+      }
       return;
     }
-    const spread = 0.3 + rnd() * 0.25;
-    const k = 0.66 + rnd() * 0.1;
-    branch(x2, y2, len * k, ang - spread, depth + 1);
-    branch(x2, y2, len * k, ang + spread, depth + 1);
+    // Every child gets its own angle and length, so no two branches repeat the same fork.
+    const spread = (0.2 + rnd() * 0.45) * (1 + 1.6 * p.grow);
+    const k = 0.6 + rnd() * 0.2;
+    branch(x2, y2, len * k * (0.85 + rnd() * 0.3), ang - spread + (rnd() - 0.5) * 0.25, depth + 1);
+    branch(x2, y2, len * k * (0.85 + rnd() * 0.3), ang + spread + (rnd() - 0.5) * 0.25, depth + 1);
   };
+  // Bark texture: short darker streaks up the trunk.
+  ctx.strokeStyle = tint(bark, -0.3);
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) {
+    const y = GROUND_Y - rnd() * trunk;
+    const x = p.x + (rnd() - 0.5) * 4 * p.size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rnd() - 0.5) * 2, y - 4 - rnd() * 6);
+    ctx.stroke();
+  }
   branch(p.x, GROUND_Y, trunk, 0, 0);
 }
 
@@ -162,7 +203,7 @@ function mushroom(ctx: CanvasRenderingContext2D, p: Plant, season: Season): void
   }
 }
 
-function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season: Season): void {
+function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season: Season, worldSeed: number): void {
   const pal = PALETTE[season];
   if (p.pulse > 0) {
     ctx.strokeStyle = `rgba(70, 140, 200, ${p.pulse * 0.6})`;
@@ -180,7 +221,7 @@ function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season
   }
   switch (p.species) {
     case 'tree':
-      tree(ctx, p, pal, season);
+      tree(ctx, p, pal, season, worldSeed);
       break;
     case 'fern':
       fern(ctx, p, pal, season);
@@ -372,13 +413,36 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     if (c.t < 6) emoji(ctx, '🪦', c.x, GROUND_Y - 6, 22, 1 - c.t / 6);
   }
 
-  for (const p of g.plants) {
-    // A soft shadow under each plant, so it sits on the ground.
-    ctx.fillStyle = 'rgba(30, 40, 30, 0.18)';
+  // 2.5D: each plant has a depth from its seed. Far plants stand a little higher on the ground, look a little
+  // smaller and hazier, and are drawn first, so near plants overlap them. Sunlight comes from the left, so
+  // every plant casts a shadow to the right.
+  const depthOf = (p: Plant): number => mulberry32(p.seed ^ 0x2d5)();
+  const ordered = [...g.plants].sort((x, y) => depthOf(y) - depthOf(x));
+  for (const p of ordered) {
+    const d = depthOf(p);
+    const lift = d * 16;
+    const scale = 1 - 0.18 * d;
+    const h = heightOf(p);
+    const ground = GROUND_Y - lift;
+    // Cast shadow on the ground, stretched to the right and longer for taller plants.
+    ctx.fillStyle = 'rgba(20, 35, 25, 0.2)';
     ctx.beginPath();
-    ctx.ellipse(p.x + 3, GROUND_Y + 2, 6 + heightOf(p) * 0.22, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x + 4 + h * 0.16, ground + 2, 6 + h * 0.3, 3.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawPlant(ctx, p, g.time, season);
+    ctx.save();
+    ctx.globalAlpha = 1 - 0.2 * d;
+    ctx.translate(0, -lift);
+    ctx.translate(p.x, GROUND_Y);
+    ctx.scale(scale, scale);
+    ctx.translate(-p.x, -GROUND_Y);
+    drawPlant(ctx, p, g.time, season, g.worldSeed);
+    ctx.restore();
+  }
+
+  // Mice on the ground, squirrels climbing and sitting in the trees. Drawn above the plants, below the mood icons.
+  for (const a of g.animals) {
+    const fade = Math.min(1, a.t / 1, (a.kind === 'mouse' ? 25 : 18) - a.t);
+    emoji(ctx, a.kind === 'mouse' ? '🐭' : '🐿️', a.x, a.y, 22, Math.max(0, fade));
   }
 
   // Mood icons go last, so no plant can paint over them. They are bare emoji, with a soft light glow so they
