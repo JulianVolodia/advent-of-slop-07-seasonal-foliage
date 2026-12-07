@@ -279,3 +279,31 @@ body {
     font-size: 0.75rem;
   }
 }
+
+/* Game over: the burned garden, with a button to start a new one. */
+.over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: rgba(40, 20, 10, 0.7);
+  color: #fff7ea;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.over[hidden] {
+  display: none;
+}
+
+.over button {
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: #fff7ea;
+  color: #2d3b2e;
+  font: 700 0.95rem system-ui, sans-serif;
+  cursor: pointer;
+}

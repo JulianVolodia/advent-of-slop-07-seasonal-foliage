@@ -11,6 +11,8 @@ import {
   SPECIES_EMOJI,
   SPECIES_NAME,
   W,
+  burnNear,
+  flameReady,
   moodOf,
   nearestPlant,
   rainIntensity,
@@ -117,15 +119,17 @@ historyList.replaceChildren(
 );
 
 // The tool in hand: a species to plant, the watering can, or mulch.
-type Tool = 'plant' | 'can' | 'mulch' | 'collect' | 'spread';
+type Tool = 'plant' | 'can' | 'mulch' | 'collect' | 'spread' | 'flame';
 let species: Species = 'tree';
 let tool: Tool = 'plant';
 const speciesButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-species]'));
+const flameButton = el<HTMLButtonElement>('flame');
 const toolButtons: [HTMLButtonElement, Tool][] = [
   [el<HTMLButtonElement>('can'), 'can'],
   [el<HTMLButtonElement>('mulch'), 'mulch'],
   [el<HTMLButtonElement>('collect'), 'collect'],
   [el<HTMLButtonElement>('spread'), 'spread'],
+  [el<HTMLButtonElement>('flame'), 'flame'],
 ];
 
 function sync(): void {
@@ -152,11 +156,12 @@ for (const b of speciesButtons) {
 }
 for (const [b, t] of toolButtons) b.addEventListener('click', () => pickTool(t));
 
-const KEY_TOOLS: Record<string, Tool> = { w: 'can', m: 'mulch', c: 'collect', s: 'spread' };
+const KEY_TOOLS: Record<string, Tool> = { w: 'can', m: 'mulch', c: 'collect', s: 'spread', f: 'flame' };
 
 window.addEventListener('keydown', (e) => {
   const t = KEY_TOOLS[e.key.toLowerCase()];
   if (t !== undefined) {
+    if (t === 'flame' && !flameReady(g)) return;
     pickTool(t);
     return;
   }
@@ -208,6 +213,20 @@ canvas.addEventListener('pointermove', (e) => {
   hoverLine.textContent = p === undefined ? '' : describe(p);
 });
 
+// The flame thrower is usable, but it ends the game: the whole garden burns and the game is over.
+let over = false;
+const overLayer = el<HTMLDivElement>('over');
+el<HTMLButtonElement>('restart').addEventListener('click', () => {
+  location.href = location.pathname; // a plain address starts a new random garden
+});
+
+function gameOver(): void {
+  over = true;
+  burnNear(g, W / 2, W);
+  overLayer.hidden = false;
+  noteLine.textContent = '';
+}
+
 // Watering can: a click gives a full drink, and dragging keeps pouring while the pointer moves.
 const CAN_REACH = 60;
 const CAN_CLICK = 0.35;
@@ -234,7 +253,13 @@ function lay(x: number): void {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (over) return;
   const { x, y } = toWorld(e);
+  if (tool === 'flame') {
+    gameOver();
+    hoverLine.textContent = '';
+    return;
+  }
   if (tool === 'can') {
     pouring = true;
     pour(x, CAN_CLICK);
@@ -281,6 +306,8 @@ function updateHud(): void {
   const left = Math.ceil(SEASON_S - secondsIntoSeason(g.time));
   const raining = rainIntensity(g) > 0.5 ? ' · 🌧 raining' : '';
   seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s${raining}${speed > 1 ? ` · ×${speed}` : ''}`;
+  // The flame thrower shows once the garden is full.
+  flameButton.hidden = !flameReady(g);
   // How many plants are in each mood, so you can see at a glance how the garden is doing.
   const moods = { happy: 0, ok: 0, sad: 0, dying: 0 };
   for (const p of g.plants) moods[moodOf(p)]++;
@@ -334,6 +361,12 @@ let last = performance.now();
 let hudAt = 0;
 
 function frame(now: number): void {
+  if (over) {
+    draw(ctx, g);
+    updateHud();
+    requestAnimationFrame(frame);
+    return;
+  }
   acc = Math.min(0.1 * speed, acc + ((now - last) / 1000) * speed);
   last = now;
   while (acc >= FIXED_STEP) {

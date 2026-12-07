@@ -33,6 +33,7 @@
             <li>A dead plant turns into compost: plants nearby grow faster and drink less for 30 seconds.</li>
             <li>Pick 🧺 collect (or press <kbd>C</kbd>) and click a compost patch to put it in your bag. Pick 🪣 spread (or press <kbd>S</kbd>) and click the ground to spread a bag of compost there.</li>
             <li>Pick 🪵 mulch (or press <kbd>M</kbd>) and click or drag on the ground: it keeps the soil warm, so plants nearby survive winter better.</li>
+            <li>When the garden is full (100 plants), a 🔥 flame thrower appears (press <kbd>F</kbd>). Use it and the whole garden burns: game over.</li>
             <li>Hover a plant to read it. Add <code>?seed=1</code> to the address for the same garden.</li>
           </ul>
           <p class="seed">This garden’s seed: <a id="seed-link" href="?seed=1">1</a>. Open the link to start this same garden again.</p>
@@ -50,6 +51,10 @@
             <p id="hover" class="small"></p>
           </div>
           <p id="note" class="note" role="status" aria-live="polite"></p>
+          <div id="over" class="over" hidden>
+            <p>The garden burned. Game over.</p>
+            <button id="restart" type="button">New garden</button>
+          </div>
           <div class="speed" role="group" aria-label="Game speed">
             <button type="button" data-speed="1" aria-pressed="true">×1</button>
             <button type="button" data-speed="2" aria-pressed="false">×2</button>
@@ -62,6 +67,7 @@
           <div class="dock">
             <div class="row" role="group" aria-label="Tools">
               <button id="can" type="button" aria-pressed="false">🚿 Watering can</button>
+              <button id="flame" type="button" aria-pressed="false" hidden title="Use it and the whole garden burns: game over">🔥 Flame thrower</button>
               <button id="mulch" type="button" aria-pressed="false">🪵 Mulch</button>
               <button id="collect" type="button" aria-pressed="false">🧺 Collect compost</button>
               <button id="spread" type="button" aria-pressed="false">🪣 Spread compost</button>

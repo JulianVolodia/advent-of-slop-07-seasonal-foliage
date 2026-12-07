@@ -21,7 +21,9 @@ import {
   mulchAt,
   nearestPlant,
   newGarden,
+  burnNear,
   fertilizedAt,
+  flameReady,
   lifeOf,
   rainIntensity,
   richnessAt,
@@ -702,5 +704,28 @@ describe('big trees last longer and spread sideways', () => {
     const kids = grow(true);
     assert.ok(kids.length > 0, 'easy: a tree drops a sapling');
     assert.ok(kids.some((x) => Math.abs(x - 400) >= 40 && Math.abs(x - 400) <= 110), 'a sapling lands to the side');
+  });
+});
+
+describe('flame thrower', () => {
+  it('is ready only when the garden is full', () => {
+    const g = emptyGarden();
+    for (let i = 0; i < 99; i++) sow(g, 'fern', 30 + (i % 740), 0);
+    assert.equal(flameReady(g), false);
+    sow(g, 'fern', 500, 0);
+    assert.equal(g.plants.length, 100);
+    assert.equal(flameReady(g), true);
+  });
+
+  it('burns the plants in reach, leaves compost, and counts them as dead', () => {
+    const g = emptyGarden();
+    sow(g, 'fern', 100, 0);
+    sow(g, 'fern', 500, 0);
+    assert.equal(burnNear(g, 100, 60), 1);
+    assert.equal(g.plants.length, 1);
+    assert.equal(g.plants[0]?.x, 500);
+    assert.equal(g.died, 1);
+    assert.equal(g.compost.length, 1);
+    assert.equal(burnNear(g, 100, 60), 0, 'nothing left in reach');
   });
 });

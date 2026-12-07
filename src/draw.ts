@@ -512,6 +512,12 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     ctx.restore();
   }
 
+  // Flame thrower bursts: a flame that flickers and fades in about a second and a half.
+  for (const f of g.fires) {
+    const life = 1 - f.t / 1.5;
+    emoji(ctx, '🔥', f.x, GROUND_Y - 14, 30, Math.max(0, life));
+  }
+
   // Mice on the ground, squirrels climbing and sitting in the trees. Drawn above the plants, below the mood icons.
   for (const a of g.animals) {
     const fade = Math.min(1, a.t / 1, (a.kind === 'mouse' ? 25 : 18) - a.t);

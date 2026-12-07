@@ -25,7 +25,7 @@ export const W = 800;
 export const H = 600;
 export const GROUND_Y = H * 0.84;
 export const SEASON_S = 40; // seconds per season; a year is four seasons
-export const MAX_PLANTS = 250;
+export const MAX_PLANTS = 100;
 export const WATER = 0.35; // what one watering gives
 export const COMPOST_S = 30; // how long a compost patch takes to rot away
 export const COMPOST_REACH = 90; // how far from the patch its richness reaches, in pixels
@@ -125,6 +125,7 @@ export interface Garden {
   died: number;
   rainDrops: number; // fraction of the next raindrop, so drops fall at a steady rate
   animals: Animal[]; // mice on the ground and squirrels in the trees
+  fires: { x: number; t: number }[]; // flame thrower bursts, shown for a moment
   easy: boolean; // easy: plants spread naturally (wind and falling seeds); hard: they only grow where planted
 }
 
@@ -236,6 +237,7 @@ export function newGarden(seed: number): Garden {
     rainDrops: 0,
     animals: [],
     easy: true,
+    fires: [],
   };
   // A random opening garden, drawn from the seed in this order:
   // 1. how many plants there are to start with (6 to 20);
@@ -402,6 +404,23 @@ export function rainIntensity(g: Garden): number {
   return Math.max(0, Math.min(1, into / 2, (RAIN_LENGTH_S - into) / 2));
 }
 
+// The flame thrower appears once the garden is full. It burns every plant in reach, and the ash becomes compost.
+export const FLAME_REACH = 60;
+
+export function flameReady(g: Garden): boolean {
+  return g.plants.length >= MAX_PLANTS;
+}
+
+export function burnNear(g: Garden, x: number, reach = FLAME_REACH): number {
+  const burned = g.plants.filter((p) => Math.abs(p.x - x) <= reach);
+  if (burned.length === 0) return 0;
+  g.plants = g.plants.filter((p) => !burned.includes(p));
+  g.died += burned.length;
+  for (const p of burned) g.compost.push({ x: p.x, t: 0 });
+  g.fires.push({ x, t: 0 });
+  return burned.length;
+}
+
 export function tick(g: Garden, dt: number): void {
   g.time += dt;
   const season = seasonAt(g.time);
@@ -495,6 +514,8 @@ export function tick(g: Garden, dt: number): void {
     sow(g, species, parent.x + (g.rng() - 0.5) * 300);
   }
 
+  for (const f of g.fires) f.t += dt;
+  g.fires = g.fires.filter((f) => f.t < 1.5);
   for (const c of g.compost) c.t += dt;
   g.compost = g.compost.filter((c) => c.t < COMPOST_S);
   for (const m of g.mulch) m.t += dt;
