@@ -1,0 +1,252 @@
+// The garden's rules: what grows, what drinks, what dies, and what the seasons do.
+// Nothing here draws or touches the page, so the rules can be run and checked in Node.
+
+export type Species = 'tree' | 'fern' | 'slime' | 'mushroom';
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Mood = 'happy' | 'ok' | 'sad' | 'dying';
+
+export const SPECIES: readonly Species[] = ['tree', 'fern', 'slime', 'mushroom'];
+export const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'];
+
+export const SPECIES_NAME: Record<Species, string> = {
+  tree: 'Tree',
+  fern: 'Fern',
+  slime: 'Slime mould',
+  mushroom: 'Mushroom',
+};
+export const SPECIES_EMOJI: Record<Species, string> = {
+  tree: '🌳',
+  fern: '🌿',
+  slime: '🦠',
+  mushroom: '🍄',
+};
+
+export const W = 800;
+export const H = 600;
+export const GROUND_Y = H * 0.84;
+export const SEASON_S = 40; // seconds per season; a year is four seasons
+export const MAX_PLANTS = 70;
+export const WATER = 0.35; // what one watering gives
+
+// Seconds to full size, the tallest a plant gets, and how long it lives on its own (water extends it).
+const MATURE_S: Record<Species, number> = { tree: 46, fern: 20, slime: 12, mushroom: 24 };
+const HEIGHT: Record<Species, number> = { tree: 230, fern: 96, slime: 46, mushroom: 84 };
+const LIFE_S: Record<Species, number> = { tree: 160, fern: 120, slime: 80, mushroom: 100 };
+
+// Spring grows fast, winter stops growing. Thirst is how fast water runs out, per season.
+const GROWTH: Record<Season, number> = { spring: 1.3, summer: 1, autumn: 0.4, winter: 0 };
+const THIRST: Record<Season, number> = { spring: 0.8, summer: 1.5, autumn: 1, winter: 0.3 };
+
+const LEAVES = ['🍂', '🍁', '🍃'];
+
+export interface Plant {
+  id: number;
+  species: Species;
+  x: number;
+  age: number; // seconds alive
+  grow: number; // 0 (seed) to 1 (full size)
+  energy: number; // water, 0 to 1; at 0 the plant dies
+  seed: number; // fixes this plant's shape
+  size: number; // 0.8 to 1.2, so no two plants are the same size
+  pulse: number; // 1 right after watering, fades to 0
+}
+
+export interface Remains {
+  x: number;
+  t: number; // seconds since death; a compost marker fades after 6
+}
+
+export interface Leaf {
+  x: number;
+  y: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  t: number;
+  emoji: string;
+}
+
+export interface Flake {
+  x: number;
+  y: number;
+  vy: number;
+  phase: number;
+}
+
+export interface Garden {
+  time: number;
+  nextId: number;
+  rng: () => number;
+  plants: Plant[];
+  remains: Remains[];
+  leaves: Leaf[];
+  flakes: Flake[];
+  born: number;
+  died: number;
+}
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+export function seasonAt(time: number): Season {
+  return SEASONS[Math.floor(time / SEASON_S) % SEASONS.length] ?? 'spring';
+}
+
+export function yearAt(time: number): number {
+  return Math.floor(time / (SEASON_S * SEASONS.length)) + 1;
+}
+
+export function secondsIntoSeason(time: number): number {
+  return time - Math.floor(time / SEASON_S) * SEASON_S;
+}
+
+export function heightOf(p: Plant): number {
+  return HEIGHT[p.species] * p.grow * p.size;
+}
+
+export function moodOf(p: Plant): Mood {
+  if (p.energy > 0.6) return 'happy';
+  if (p.energy > 0.3) return 'ok';
+  if (p.energy > 0.1) return 'sad';
+  return 'dying';
+}
+
+export function newGarden(seed: number): Garden {
+  const g: Garden = {
+    time: 0,
+    nextId: 1,
+    rng: mulberry32(seed),
+    plants: [],
+    remains: [],
+    leaves: [],
+    flakes: [],
+    born: 0,
+    died: 0,
+  };
+  sow(g, 'tree', W * 0.2, 0.55);
+  sow(g, 'fern', W * 0.4, 0.7);
+  sow(g, 'slime', W * 0.6, 0.9);
+  sow(g, 'mushroom', W * 0.8, 0.6);
+  return g;
+}
+
+// Plant a new seed at x. Returns false when the garden is full.
+export function sow(g: Garden, species: Species, x: number, grow = 0): boolean {
+  if (g.plants.length >= MAX_PLANTS) return false;
+  g.plants.push({
+    id: g.nextId++,
+    species,
+    x: clamp(x, 16, W - 16),
+    age: 0,
+    grow,
+    energy: 1,
+    seed: Math.floor(g.rng() * 0x7fffffff),
+    size: 0.8 + g.rng() * 0.4,
+    pulse: 1,
+  });
+  g.born++;
+  return true;
+}
+
+export function water(g: Garden, id: number): void {
+  const p = g.plants.find((plant) => plant.id === id);
+  if (p === undefined) return;
+  p.energy = Math.min(1, p.energy + WATER);
+  p.pulse = 1;
+}
+
+// The plant under a point on the ground, or the nearest one by its trunk. Undefined when there is none.
+export function nearestPlant(g: Garden, x: number, y: number): Plant | undefined {
+  let best: Plant | undefined;
+  let bestDx = Infinity;
+  for (const p of g.plants) {
+    const h = Math.max(16, heightOf(p));
+    const dx = Math.abs(p.x - x);
+    const inside = y <= GROUND_Y + 10 && y >= GROUND_Y - h - 10;
+    if (dx > 34 || !inside) continue;
+    if (dx < bestDx) {
+      best = p;
+      bestDx = dx;
+    }
+  }
+  return best;
+}
+
+function shed(g: Garden, p: Plant): void {
+  const h = heightOf(p);
+  g.leaves.push({
+    x: p.x + (g.rng() - 0.5) * 50,
+    y: GROUND_Y - h * (0.5 + g.rng() * 0.5),
+    vy: 18 + g.rng() * 14,
+    rot: g.rng() * 6.28,
+    vr: (g.rng() - 0.5) * 3,
+    t: 0,
+    emoji: LEAVES[Math.floor(g.rng() * LEAVES.length)] ?? '🍂',
+  });
+}
+
+export function tick(g: Garden, dt: number): void {
+  g.time += dt;
+  const season = seasonAt(g.time);
+  const growth = GROWTH[season];
+  const thirst = THIRST[season];
+
+  for (const p of g.plants) {
+    p.age += dt;
+    p.pulse = Math.max(0, p.pulse - dt * 2);
+    p.grow = Math.min(1, p.grow + (dt * growth) / MATURE_S[p.species]);
+    p.energy = Math.max(0, p.energy - (dt * thirst) / LIFE_S[p.species]);
+    const sheds = p.species === 'tree' || p.species === 'fern';
+    if (season === 'autumn' && sheds && p.grow > 0.5 && g.rng() < dt * 0.5) shed(g, p);
+  }
+
+  // Death: thirst or old age. A dead plant leaves a marker and may drop a seed nearby.
+  const gone = g.plants.filter((p) => p.energy <= 0 || p.age >= LIFE_S[p.species]);
+  if (gone.length > 0) {
+    g.plants = g.plants.filter((p) => !gone.includes(p));
+    g.died += gone.length;
+    for (const p of gone) {
+      g.remains.push({ x: p.x, t: 0 });
+      if (g.rng() < 0.6) sow(g, p.species, p.x + (g.rng() - 0.5) * 120);
+    }
+  }
+
+  // Wind carries a seed now and then, so a garden with no one watching does not die out at once.
+  const parent = g.plants[Math.floor(g.rng() * g.plants.length)];
+  if (parent !== undefined && season !== 'winter' && g.rng() < dt * 0.05) {
+    const species = SPECIES[Math.floor(g.rng() * SPECIES.length)] ?? 'tree';
+    sow(g, species, parent.x + (g.rng() - 0.5) * 300);
+  }
+
+  for (const r of g.remains) r.t += dt;
+  g.remains = g.remains.filter((r) => r.t < 6);
+
+  for (const l of g.leaves) {
+    l.t += dt;
+    l.x += Math.sin(l.t * 1.7 + l.rot) * 22 * dt;
+    l.y += l.vy * dt;
+    l.rot += l.vr * dt;
+  }
+  g.leaves = g.leaves.filter((l) => l.y < GROUND_Y + 6 && l.t < 14);
+
+  if (season === 'winter' && g.flakes.length < 160 && g.rng() < dt * 16) {
+    g.flakes.push({ x: g.rng() * W, y: -8, vy: 30 + g.rng() * 30, phase: g.rng() * 6.28 });
+  }
+  for (const f of g.flakes) {
+    f.y += f.vy * dt;
+    f.x += Math.sin(g.time * 1.3 + f.phase) * 14 * dt;
+  }
+  g.flakes = g.flakes.filter((f) => f.y < GROUND_Y);
+}

@@ -1,29 +1,33 @@
-# My Advent of AI Slop entry
+# Seasonal foliage
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+Day 7 of [Advent of AI Slop](https://advent-of-slop.quesma.com): an Emogotchi zen garden. Trees, ferns, slime mould and
+mushrooms are born, grow, age and die as the seasons turn. Plant, water, watch.
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+## How to play
 
-## Publishing
+- **Plant:** click empty ground. The species under the buttons at the bottom is the one that grows there (keys **1** to
+  **4** pick one too).
+- **Water:** click a plant. Water runs out over time, and a thirsty plant wilts (the face shows how it is doing).
+- **Seasons** last 40 seconds each: spring grows fast, summer dries the ground, autumn sheds leaves from trees and
+  ferns, and winter stops growing, with snow.
+- **Death** comes from thirst or from old age. A dead plant leaves a small grave and may drop a new seed nearby.
+  Seeds also blow in from time to time, so the garden keeps going if you leave it.
+- **Hover** a plant to read its age, water and mood.
+- **Same garden twice:** add `?seed=1` (any number) to the address. Without it, each visit gets a new garden.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+## Sources
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+None. The plants, the seasons and the snow are drawn with the canvas and CSS. The faces, leaves and graves are
+Unicode emoji shown by the browser.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+## How it was made
 
-## More
+Built with Claude Code, using Claude Haiku 5.5 (`claude-haiku-5-5`). Tokens used: not measured.
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+The rules of growth, water and death are hand-written, with no library. The garden is generated from a seed, and the
+rules run in Node as well as in the page, so they could be checked over many simulated minutes.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+## Commands
 
 ```sh
 pnpm install

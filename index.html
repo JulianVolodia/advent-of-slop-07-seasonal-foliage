@@ -3,20 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Seasonal foliage: an Emogotchi garden, Advent of AI Slop</title>
+    <meta name="description" content="Day 7 of Advent of AI Slop: an Emogotchi zen garden. Plants are born, grow, age and die through the seasons, and a dead plant may drop a new seed." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Seasonal foliage" />
+    <meta property="og:description" content="An Emogotchi zen garden: trees, ferns, slime mould and mushrooms are born, grow, age and die through the seasons." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./src/style.css" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
-    <advent-badge day="1" name="Living fishtank"></advent-badge>
-    <main id="app"></main>
+    <advent-badge day="7" name="Seasonal foliage"></advent-badge>
+    <main id="app">
+      <section class="game" aria-label="Seasonal foliage">
+        <aside class="intro">
+          <h1>Seasonal foliage</h1>
+          <p>An Emogotchi garden. Every plant is born, grows, ages and dies as the seasons turn. A dead plant may drop a new seed.</p>
+          <ul>
+            <li>Click empty ground to plant the chosen species.</li>
+            <li>Click a plant to water it. Thirsty plants wilt.</li>
+            <li><kbd>1</kbd> to <kbd>4</kbd> pick a species.</li>
+            <li>Hover a plant to read it. Add <code>?seed=1</code> to the address for the same garden.</li>
+          </ul>
+        </aside>
+        <div class="stage">
+          <canvas id="canvas" width="800" height="600" role="img" aria-label="A garden of emoji lifeforms through the seasons"></canvas>
+          <div class="hud">
+            <p id="season" class="big"></p>
+            <p id="stats" class="small"></p>
+            <p id="hover" class="small"></p>
+          </div>
+          <p id="note" class="note" role="status" aria-live="polite"></p>
+          <div class="species" role="group" aria-label="Species to plant">
+            <button type="button" data-species="tree" aria-pressed="true">🌳 Tree</button>
+            <button type="button" data-species="fern" aria-pressed="false">🌿 Fern</button>
+            <button type="button" data-species="slime" aria-pressed="false">🦠 Slime mould</button>
+            <button type="button" data-species="mushroom" aria-pressed="false">🍄 Mushroom</button>
+          </div>
+        </div>
+      </section>
+    </main>
   </body>
 </html>
