@@ -1,6 +1,11 @@
 import {
+  BAG_MAX,
+  COMPOST_S,
   H,
   MAX_PLANTS,
+  collectCompost,
+  layMulch,
+  spreadCompost,
   SEASON_S,
   SPECIES,
   SPECIES_EMOJI,
@@ -53,25 +58,31 @@ const seedParam = Number(params.get('seed'));
 const seed = params.has('seed') && Number.isFinite(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
 const g: Garden = newGarden(seed);
 
-// The tool in hand: a species to plant, or the watering can.
+// The tool in hand: a species to plant, the watering can, or mulch.
+type Tool = 'plant' | 'can' | 'mulch' | 'collect' | 'spread';
 let species: Species = 'tree';
-let canOut = false;
+let tool: Tool = 'plant';
 const speciesButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-species]'));
-const canButton = el<HTMLButtonElement>('can');
+const toolButtons: [HTMLButtonElement, Tool][] = [
+  [el<HTMLButtonElement>('can'), 'can'],
+  [el<HTMLButtonElement>('mulch'), 'mulch'],
+  [el<HTMLButtonElement>('collect'), 'collect'],
+  [el<HTMLButtonElement>('spread'), 'spread'],
+];
 
 function sync(): void {
-  for (const b of speciesButtons) b.setAttribute('aria-pressed', String(!canOut && b.dataset['species'] === species));
-  canButton.setAttribute('aria-pressed', String(canOut));
+  for (const b of speciesButtons) b.setAttribute('aria-pressed', String(tool === 'plant' && b.dataset['species'] === species));
+  for (const [b, t] of toolButtons) b.setAttribute('aria-pressed', String(tool === t));
 }
 
 function choose(s: Species): void {
   species = s;
-  canOut = false;
+  tool = 'plant';
   sync();
 }
 
-function pickCan(): void {
-  canOut = true;
+function pickTool(t: Tool): void {
+  tool = t;
   sync();
 }
 
@@ -81,11 +92,14 @@ for (const b of speciesButtons) {
     if (s !== undefined) choose(s);
   });
 }
-canButton.addEventListener('click', pickCan);
+for (const [b, t] of toolButtons) b.addEventListener('click', () => pickTool(t));
+
+const KEY_TOOLS: Record<string, Tool> = { w: 'can', m: 'mulch', c: 'collect', s: 'spread' };
 
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'w') {
-    pickCan();
+  const t = KEY_TOOLS[e.key.toLowerCase()];
+  if (t !== undefined) {
+    pickTool(t);
     return;
   }
   const i = Number(e.key) - 1;
@@ -118,8 +132,17 @@ function describe(p: Plant): string {
 
 canvas.addEventListener('pointermove', (e) => {
   const { x, y } = toWorld(e);
-  if (canOut) {
+  if (tool === 'can') {
     if (pouring) pour(x, CAN_DRAG);
+    hoverLine.textContent = '';
+    return;
+  }
+  if (tool === 'mulch') {
+    if (pouring && Math.abs(x - lastMulchX) >= MULCH_STEP) lay(x);
+    hoverLine.textContent = '';
+    return;
+  }
+  if (tool === 'collect' || tool === 'spread') {
     hoverLine.textContent = '';
     return;
   }
@@ -139,11 +162,43 @@ function pour(x: number, amount: number): void {
   else if (amount === CAN_CLICK) note('Nothing in reach. Move the can over a plant.');
 }
 
+// Mulch: a click lays a patch, and dragging lays more along the ground.
+const MULCH_STEP = 40;
+let lastMulchX = -Infinity;
+
+function lay(x: number): void {
+  if (layMulch(g, x)) {
+    lastMulchX = x;
+    note('Mulch laid: the ground stays warm for a while');
+  } else {
+    note('Too much mulch already. It will break down soon.');
+  }
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   const { x, y } = toWorld(e);
-  if (canOut) {
+  if (tool === 'can') {
     pouring = true;
     pour(x, CAN_CLICK);
+    hoverLine.textContent = '';
+    return;
+  }
+  if (tool === 'mulch') {
+    pouring = true;
+    lay(x);
+    hoverLine.textContent = '';
+    return;
+  }
+  if (tool === 'collect') {
+    if (collectCompost(g, x)) note(`Collected compost: ${g.bag} in the bag`);
+    else if (g.bag >= BAG_MAX) note(`The bag is full (${BAG_MAX}).`);
+    else note('No compost patch here. Click on one.');
+    hoverLine.textContent = '';
+    return;
+  }
+  if (tool === 'spread') {
+    if (spreadCompost(g, x)) note(`Spread compost: ${g.bag} left in the bag`);
+    else note('The bag is empty. Collect compost first.');
     hoverLine.textContent = '';
     return;
   }
@@ -170,7 +225,7 @@ function updateHud(): void {
   // How many plants are in each mood, so you can see at a glance how the garden is doing.
   const moods = { happy: 0, ok: 0, sad: 0, dying: 0 };
   for (const p of g.plants) moods[moodOf(p)]++;
-  statsLine.textContent = `Alive ${g.plants.length} · 😊 ${moods.happy} · 😐 ${moods.ok} · 😟 ${moods.sad} · 🥀 ${moods.dying} · Born ${g.born} · Died ${g.died} · Compost ${g.compost.length}`;
+  statsLine.textContent = `Alive ${g.plants.length} · 😊 ${moods.happy} · 😐 ${moods.ok} · 😟 ${moods.sad} · 🥀 ${moods.dying} · Born ${g.born} · Died ${g.died} · Compost ${g.compost.length} (feeds nearby plants) · Bag ${g.bag}/${BAG_MAX} · Mulch ${g.mulch.length}`;
   // Read by the browser test, and handy in the console.
   (window as Window & { __garden?: unknown }).__garden = {
     time: g.time,
@@ -192,8 +247,12 @@ function frame(now: number): void {
   acc = Math.min(0.1, acc + (now - last) / 1000);
   last = now;
   while (acc >= FIXED_STEP) {
+    const diedBefore = g.died;
     tick(g, FIXED_STEP);
     acc -= FIXED_STEP;
+    if (g.died > diedBefore) {
+      note(`A plant died. Its compost feeds the plants nearby for ${COMPOST_S} s.`);
+    }
   }
   draw(ctx, g);
   if (now - hudAt > 250) {

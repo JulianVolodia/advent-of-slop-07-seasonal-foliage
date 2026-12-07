@@ -2,6 +2,8 @@ import {
   COMPOST_REACH,
   COMPOST_S,
   GROUND_Y,
+  MULCH_REACH,
+  MULCH_S,
   H,
   W,
   heightOf,
@@ -197,6 +199,16 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
   ctx.fillRect(0, 0, W, GROUND_Y);
   ctx.fillStyle = pal.ground;
   ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // Mulch: a strip of brown lignin chips on the ground. It fades as the chips break down.
+  for (const m of g.mulch) {
+    const strength = Math.max(0, 1 - m.t / MULCH_S);
+    ctx.fillStyle = `rgba(150, 102, 56, ${0.85 * strength})`;
+    for (let i = -MULCH_REACH; i <= MULCH_REACH; i += 9) {
+      const j = Math.sin(i * 12.9898 + m.x) * 0.5 + 0.5; // a fixed scatter per patch
+      ctx.fillRect(m.x + i, GROUND_Y + 4 + j * 8, 5, 2.5);
+    }
+  }
 
   // Compost: a dark patch of rich soil that fades as it rots, with a grave for the first few seconds.
   for (const c of g.compost) {

@@ -13,6 +13,11 @@ mushrooms are born, grow, age and die as the seasons turn. Plant, water, watch.
 - **Death** comes from thirst or from old age. A dead plant turns into **compost**, a dark patch of rich soil that rots
   away over 30 seconds. Plants growing near it grow faster and drink less while it lasts. A dead plant may also drop a
   new seed nearby. Seeds also blow in from time to time, so the garden keeps going if you leave it.
+- **Watering can** (key **W**): click or drag over the plants to water every plant in reach.
+- **Mulch** (key **M**): click or drag on the ground to lay lignin chips. Mulch keeps the soil warm for a minute, so plants
+  near it grow a little in winter and drink less.
+- **Compost** (keys **C** and **S**): click a compost patch with the collect tool to put it in your bag (up to 9), and
+  use the spread tool to lay a bag of compost on the ground.
 - **Hover** a plant to read its age, water and mood.
 - **Same garden twice:** add `?seed=1` (any number) to the address. Without it, each visit gets a new garden.
 
@@ -34,4 +39,5 @@ rules run in Node as well as in the page, so they could be checked over many sim
 pnpm install
 pnpm dev      # http://localhost:5173/
 pnpm build
+pnpm test     # the rules of the garden, in Node
 ```

@@ -28,7 +28,9 @@
             <li>Click a plant to water it. Thirsty plants wilt.</li>
             <li>Pick the 🚿 watering can (or press <kbd>W</kbd>), then click or drag over the plants to water them.</li>
             <li><kbd>1</kbd> to <kbd>4</kbd> pick a species.</li>
-            <li>A dead plant turns into compost: plants nearby grow faster and drink less for a while.</li>
+            <li>A dead plant turns into compost: plants nearby grow faster and drink less for 30 seconds.</li>
+            <li>Pick 🧺 collect (or press <kbd>C</kbd>) and click a compost patch to put it in your bag. Pick 🪣 spread (or press <kbd>S</kbd>) and click the ground to spread a bag of compost there.</li>
+            <li>Pick 🪵 mulch (or press <kbd>M</kbd>) and click or drag on the ground: it keeps the soil warm, so plants nearby survive winter better.</li>
             <li>Hover a plant to read it. Add <code>?seed=1</code> to the address for the same garden.</li>
           </ul>
         </aside>
@@ -42,6 +44,9 @@
           <p id="note" class="note" role="status" aria-live="polite"></p>
           <div class="species" role="group" aria-label="Tools and species">
             <button id="can" type="button" aria-pressed="false">🚿 Watering can</button>
+            <button id="mulch" type="button" aria-pressed="false">🪵 Mulch</button>
+            <button id="collect" type="button" aria-pressed="false">🧺 Collect compost</button>
+            <button id="spread" type="button" aria-pressed="false">🪣 Spread compost</button>
             <button type="button" data-species="tree" aria-pressed="true">🌳 Tree</button>
             <button type="button" data-species="fern" aria-pressed="false">🌿 Fern</button>
             <button type="button" data-species="slime" aria-pressed="false">🦠 Slime mould</button>

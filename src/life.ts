@@ -29,6 +29,11 @@ export const MAX_PLANTS = 250;
 export const WATER = 0.35; // what one watering gives
 export const COMPOST_S = 30; // how long a compost patch takes to rot away
 export const COMPOST_REACH = 90; // how far from the patch its richness reaches, in pixels
+export const MULCH_S = 60; // how long a layer of mulch lasts
+export const MULCH_REACH = 70; // how far it keeps the ground warm, in pixels
+export const MAX_MULCH = 40;
+const MULCH_WINTER_GROWTH = 0.12; // growth per second under mulch in winter (elsewhere winter stops growth)
+const MULCH_THIRST = 0.7; // share of thirst mulch saves
 const COMPOST_GROWTH = 0.6; // extra growth speed on rich ground (at the patch itself)
 const COMPOST_THIRST = 0.4; // water saved on rich ground
 
@@ -53,6 +58,11 @@ export interface Plant {
   seed: number; // fixes this plant's shape
   size: number; // 0.8 to 1.2, so no two plants are the same size
   pulse: number; // 1 right after watering, fades to 0
+}
+
+export interface Mulch {
+  x: number;
+  t: number; // seconds since it was laid; it is gone after MULCH_S
 }
 
 // A dead plant becomes a compost patch. Living plants near it grow faster and drink less,
@@ -85,6 +95,8 @@ export interface Garden {
   rng: () => number;
   plants: Plant[];
   compost: Compost[];
+  bag: number; // compost the gardener is carrying
+  mulch: Mulch[];
   leaves: Leaf[];
   flakes: Flake[];
   born: number;
@@ -136,6 +148,8 @@ export function newGarden(seed: number): Garden {
     rng: mulberry32(seed),
     plants: [],
     compost: [],
+    bag: 0,
+    mulch: [],
     leaves: [],
     flakes: [],
     born: 0,
@@ -215,6 +229,37 @@ function shed(g: Garden, p: Plant): void {
   });
 }
 
+// Mulch: a layer of lignin chips laid on the ground. It keeps the soil warm for a while.
+// Gardener's bag: take a compost patch into the bag, or spread one from the bag onto the ground.
+export const BAG_MAX = 9;
+const COLLECT_REACH = 40;
+
+export function collectCompost(g: Garden, x: number): boolean {
+  if (g.bag >= BAG_MAX) return false;
+  const i = g.compost.findIndex((c) => Math.abs(c.x - x) <= COLLECT_REACH);
+  if (i < 0) return false;
+  g.compost.splice(i, 1);
+  g.bag++;
+  return true;
+}
+
+export function spreadCompost(g: Garden, x: number): boolean {
+  if (g.bag <= 0) return false;
+  g.bag--;
+  g.compost.push({ x: clamp(x, 16, W - 16), t: 0 });
+  return true;
+}
+
+export function layMulch(g: Garden, x: number): boolean {
+  if (g.mulch.length >= MAX_MULCH) return false;
+  g.mulch.push({ x: clamp(x, 16, W - 16), t: 0 });
+  return true;
+}
+
+export function mulchAt(g: Garden, x: number): boolean {
+  return g.mulch.some((m) => Math.abs(m.x - x) <= MULCH_REACH);
+}
+
 // How rich the ground is at x: 0 for none, up to 1 right on a fresh patch.
 export function richnessAt(g: Garden, x: number): number {
   let best = 0;
@@ -233,10 +278,14 @@ export function tick(g: Garden, dt: number): void {
 
   for (const p of g.plants) {
     const rich = richnessAt(g, p.x);
+    const warm = mulchAt(g, p.x);
+    // Under mulch, winter still lets a plant grow a little, and it loses less water.
+    const seasonGrowth = growth + (warm && season === 'winter' ? MULCH_WINTER_GROWTH : 0);
     p.age += dt;
     p.pulse = Math.max(0, p.pulse - dt * 2);
-    p.grow = Math.min(1, p.grow + (dt * growth * (1 + COMPOST_GROWTH * rich)) / MATURE_S[p.species]);
-    p.energy = Math.max(0, p.energy - (dt * thirst * (1 - COMPOST_THIRST * rich)) / LIFE_S[p.species]);
+    p.grow = Math.min(1, p.grow + (dt * seasonGrowth * (1 + COMPOST_GROWTH * rich)) / MATURE_S[p.species]);
+    const warmth = warm ? 1 - MULCH_THIRST : 1;
+    p.energy = Math.max(0, p.energy - (dt * thirst * warmth * (1 - COMPOST_THIRST * rich)) / LIFE_S[p.species]);
     const sheds = p.species === 'tree' || p.species === 'fern';
     if (season === 'autumn' && sheds && p.grow > 0.5 && g.rng() < dt * 0.5) shed(g, p);
   }
@@ -261,6 +310,8 @@ export function tick(g: Garden, dt: number): void {
 
   for (const c of g.compost) c.t += dt;
   g.compost = g.compost.filter((c) => c.t < COMPOST_S);
+  for (const m of g.mulch) m.t += dt;
+  g.mulch = g.mulch.filter((m) => m.t < MULCH_S);
 
   for (const l of g.leaves) {
     l.t += dt;
