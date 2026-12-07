@@ -167,6 +167,18 @@ export function water(g: Garden, id: number): void {
   p.pulse = 1;
 }
 
+// The watering can: every plant within reach of x gets a share of water. Returns how many were watered.
+export function waterNear(g: Garden, x: number, reach: number, amount: number): number {
+  let count = 0;
+  for (const p of g.plants) {
+    if (Math.abs(p.x - x) > reach) continue;
+    p.energy = Math.min(1, p.energy + amount);
+    p.pulse = 1;
+    count++;
+  }
+  return count;
+}
+
 // The plant under a point on the ground, or the nearest one by its trunk. Undefined when there is none.
 export function nearestPlant(g: Garden, x: number, y: number): Plant | undefined {
   let best: Plant | undefined;

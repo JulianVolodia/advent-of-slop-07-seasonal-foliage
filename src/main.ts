@@ -14,6 +14,7 @@ import {
   sow,
   tick,
   water,
+  waterNear,
   yearAt,
   type Garden,
   type Plant,
@@ -52,12 +53,26 @@ const seedParam = Number(params.get('seed'));
 const seed = params.has('seed') && Number.isFinite(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
 const g: Garden = newGarden(seed);
 
+// The tool in hand: a species to plant, or the watering can.
 let species: Species = 'tree';
+let canOut = false;
 const speciesButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-species]'));
+const canButton = el<HTMLButtonElement>('can');
+
+function sync(): void {
+  for (const b of speciesButtons) b.setAttribute('aria-pressed', String(!canOut && b.dataset['species'] === species));
+  canButton.setAttribute('aria-pressed', String(canOut));
+}
 
 function choose(s: Species): void {
   species = s;
-  for (const b of speciesButtons) b.setAttribute('aria-pressed', String(b.dataset['species'] === s));
+  canOut = false;
+  sync();
+}
+
+function pickCan(): void {
+  canOut = true;
+  sync();
 }
 
 for (const b of speciesButtons) {
@@ -66,8 +81,13 @@ for (const b of speciesButtons) {
     if (s !== undefined) choose(s);
   });
 }
+canButton.addEventListener('click', pickCan);
 
 window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'w') {
+    pickCan();
+    return;
+  }
   const i = Number(e.key) - 1;
   const s = SPECIES[i];
   if (s !== undefined && Number.isInteger(i)) choose(s);
@@ -98,12 +118,35 @@ function describe(p: Plant): string {
 
 canvas.addEventListener('pointermove', (e) => {
   const { x, y } = toWorld(e);
+  if (canOut) {
+    if (pouring) pour(x, CAN_DRAG);
+    hoverLine.textContent = '';
+    return;
+  }
   const p = nearestPlant(g, x, y);
   hoverLine.textContent = p === undefined ? '' : describe(p);
 });
 
+// Watering can: a click gives a full drink, and dragging keeps pouring while the pointer moves.
+const CAN_REACH = 60;
+const CAN_CLICK = 0.35;
+const CAN_DRAG = 0.03;
+let pouring = false;
+
+function pour(x: number, amount: number): void {
+  const n = waterNear(g, x, CAN_REACH, amount);
+  if (n > 0) note(`Watered ${n} ${n === 1 ? 'plant' : 'plants'}`);
+  else if (amount === CAN_CLICK) note('Nothing in reach. Move the can over a plant.');
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   const { x, y } = toWorld(e);
+  if (canOut) {
+    pouring = true;
+    pour(x, CAN_CLICK);
+    hoverLine.textContent = '';
+    return;
+  }
   const p = nearestPlant(g, x, y);
   if (p !== undefined) {
     water(g, p.id);
@@ -114,6 +157,10 @@ canvas.addEventListener('pointerdown', (e) => {
     note(`The garden is full (${MAX_PLANTS} plants). Wait for one to die.`);
   }
   hoverLine.textContent = '';
+});
+
+window.addEventListener('pointerup', () => {
+  pouring = false;
 });
 
 function updateHud(): void {

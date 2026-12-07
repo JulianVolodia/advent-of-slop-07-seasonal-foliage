@@ -26,6 +26,7 @@
           <ul>
             <li>Click empty ground to plant the chosen species.</li>
             <li>Click a plant to water it. Thirsty plants wilt.</li>
+            <li>Pick the 🚿 watering can (or press <kbd>W</kbd>), then click or drag over the plants to water them.</li>
             <li><kbd>1</kbd> to <kbd>4</kbd> pick a species.</li>
             <li>Hover a plant to read it. Add <code>?seed=1</code> to the address for the same garden.</li>
           </ul>
@@ -38,7 +39,8 @@
             <p id="hover" class="small"></p>
           </div>
           <p id="note" class="note" role="status" aria-live="polite"></p>
-          <div class="species" role="group" aria-label="Species to plant">
+          <div class="species" role="group" aria-label="Tools and species">
+            <button id="can" type="button" aria-pressed="false">🚿 Watering can</button>
             <button type="button" data-species="tree" aria-pressed="true">🌳 Tree</button>
             <button type="button" data-species="fern" aria-pressed="false">🌿 Fern</button>
             <button type="button" data-species="slime" aria-pressed="false">🦠 Slime mould</button>
