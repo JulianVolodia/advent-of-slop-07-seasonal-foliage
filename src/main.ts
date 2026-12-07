@@ -58,6 +58,11 @@ const seedParam = Number(params.get('seed'));
 const seed = params.has('seed') && Number.isFinite(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
 const g: Garden = newGarden(seed);
 
+// The link on the left opens this same garden again, so a nice one can be shared or restarted.
+const seedLink = el<HTMLAnchorElement>('seed-link');
+seedLink.href = `?seed=${seed}`;
+seedLink.textContent = String(seed);
+
 // The tool in hand: a species to plant, the watering can, or mulch.
 type Tool = 'plant' | 'can' | 'mulch' | 'collect' | 'spread';
 let species: Species = 'tree';

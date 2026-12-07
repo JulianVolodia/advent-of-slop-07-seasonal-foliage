@@ -44,6 +44,16 @@ body {
   padding-left: 1.1rem;
 }
 
+.intro .seed {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.intro .seed a {
+  font-weight: 700;
+  color: #2f6b3a;
+}
+
 .intro kbd {
   padding: 0.05rem 0.35rem;
   border: 1px solid rgba(45, 59, 46, 0.4);
