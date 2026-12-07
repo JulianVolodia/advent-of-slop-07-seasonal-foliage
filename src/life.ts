@@ -155,6 +155,9 @@ export interface Scene {
   sunStart: number; // 0 to 1: where in its arc the sun starts each season
   clouds: number[]; // starting x of each of the five clouds
   hills: HillLayer[]; // far, middle, near
+  side: number; // 0 north, 1 east, 2 south, 3 west: which side of the world this land lies on
+  towers: { x: number; h: number; kind: number }[]; // far architecture silhouettes
+  rainSalt: number; // makes this land's rain fall at its own times
 }
 
 const HILL_AMP = [34, 26, 12];
@@ -171,6 +174,9 @@ export function sceneFor(seed: number): Scene {
       phase: r() * Math.PI * 2,
       lift: (r() - 0.5) * 14,
     })),
+    side: Math.floor(r() * 4),
+    towers: Array.from({ length: 7 }, () => ({ x: r() * W, h: 0.6 + r() * 0.8, kind: Math.floor(r() * 3) })),
+    rainSalt: Math.floor(r() * 0x7fffffff),
   };
 }
 
@@ -320,13 +326,33 @@ export function richnessAt(g: Garden, x: number): number {
   return best;
 }
 
+// Rain: every 50 seconds there may be a shower of up to 14 seconds. Whether it rains is fixed by the seed,
+// so the same garden always has the same weather. No rain in winter (there is snow instead).
+const RAIN_CYCLE_S = 50;
+const RAIN_LENGTH_S = 14;
+const RAIN_CHANCE = 0.55; // a cycle rains when its roll is below this
+const RAIN_WATER = 0.02; // water per second at full rain
+
+// How hard it is raining now, from 0 (dry) to 1 (full rain), with a soft start and end.
+export function rainIntensity(g: Garden): number {
+  if (seasonAt(g.time) === 'winter') return 0;
+  const cycle = Math.floor(g.time / RAIN_CYCLE_S);
+  const into = g.time - cycle * RAIN_CYCLE_S;
+  if (into >= RAIN_LENGTH_S) return 0;
+  const roll = mulberry32(Math.imul(cycle, 0x85ebca6b) ^ g.scene.rainSalt)();
+  if (roll > RAIN_CHANCE) return 0;
+  return Math.max(0, Math.min(1, into / 2, (RAIN_LENGTH_S - into) / 2));
+}
+
 export function tick(g: Garden, dt: number): void {
   g.time += dt;
   const season = seasonAt(g.time);
   const growth = GROWTH[season];
   const thirst = THIRST[season];
+  const rain = rainIntensity(g);
 
   for (const p of g.plants) {
+    p.energy = Math.min(1, p.energy + rain * RAIN_WATER * dt);
     const rich = richnessAt(g, p.x);
     const warm = mulchAt(g, p.x);
     // Under mulch, winter still lets a plant grow a little, and it loses less water.

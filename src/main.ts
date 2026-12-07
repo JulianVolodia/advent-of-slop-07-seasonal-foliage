@@ -13,6 +13,7 @@ import {
   W,
   moodOf,
   nearestPlant,
+  rainIntensity,
   newGarden,
   secondsIntoSeason,
   seasonAt,
@@ -265,7 +266,8 @@ window.addEventListener('pointerup', () => {
 function updateHud(): void {
   const season = seasonAt(g.time);
   const left = Math.ceil(SEASON_S - secondsIntoSeason(g.time));
-  seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s${speed > 1 ? ` · ×${speed}` : ''}`;
+  const raining = rainIntensity(g) > 0.5 ? ' · 🌧 raining' : '';
+  seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s${raining}${speed > 1 ? ` · ×${speed}` : ''}`;
   // How many plants are in each mood, so you can see at a glance how the garden is doing.
   const moods = { happy: 0, ok: 0, sad: 0, dying: 0 };
   for (const p of g.plants) moods[moodOf(p)]++;

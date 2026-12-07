@@ -10,6 +10,7 @@ import {
   heightOf,
   mulberry32,
   moodOf,
+  rainIntensity,
   seasonAt,
   type Garden,
   type Mood,
@@ -220,6 +221,48 @@ function hillRange(ctx: CanvasRenderingContext2D, base: number, amp: number, fre
   ctx.fill();
 }
 
+// North, east, south and west each get a colour and a kind of far architecture.
+const SIDE_COLOR = ['#6fa8ff', '#ffb347', '#3fbf6a', '#b57bff'];
+
+function architecture(ctx: CanvasRenderingContext2D, towers: { x: number; h: number; kind: number }[], baseY: number, color: string): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.55;
+  for (const t of towers) {
+    const h = 46 * t.h;
+    const base = baseY + 2;
+    ctx.beginPath();
+    if (t.kind === 0) {
+      // A spire: a tower with a point.
+      ctx.rect(t.x - 5, base - h, 10, h);
+      ctx.moveTo(t.x - 7, base - h);
+      ctx.lineTo(t.x, base - h * 1.5);
+      ctx.lineTo(t.x + 7, base - h);
+      ctx.closePath();
+    } else if (t.kind === 1) {
+      // A pagoda: three roofs stacked on a pole.
+      ctx.rect(t.x - 1, base - h, 2, h);
+      for (let k = 0; k < 3; k++) {
+        const y = base - (h * (k + 1)) / 3;
+        const w = 15 - k * 4;
+        ctx.moveTo(t.x - w, y);
+        ctx.lineTo(t.x + w, y);
+        ctx.lineTo(t.x + w * 0.55, y - h * 0.12);
+        ctx.lineTo(t.x - w * 0.55, y - h * 0.12);
+        ctx.closePath();
+      }
+    } else {
+      // A dome on a drum.
+      ctx.rect(t.x - 9, base - h * 0.6, 18, h * 0.6);
+      ctx.moveTo(t.x - 9, base - h * 0.6);
+      ctx.arc(t.x, base - h * 0.6, 9, Math.PI, 0);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal: Palette): void {
   const t = g.time;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -260,7 +303,10 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
   const colors = HILLS[season];
   const bases = [150, 80, 16];
   g.scene.hills.forEach((h, i) => {
-    hillRange(ctx, GROUND_Y - (bases[i] ?? 0) + h.lift, h.amp, h.freq, h.phase, colors[i] ?? colors[0]);
+    const baseY = GROUND_Y - (bases[i] ?? 0) + h.lift;
+    hillRange(ctx, baseY, h.amp, h.freq, h.phase, colors[i] ?? colors[0]);
+    // Far architecture stands on the far range, in the colour of the side of the world.
+    if (i === 0) architecture(ctx, g.scene.towers, baseY, SIDE_COLOR[g.scene.side] ?? '#557');
   });
 
   // The ground: lit from above, darker towards the front.
@@ -269,6 +315,14 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
   ground.addColorStop(1, 'rgba(20, 40, 25, 0.35)');
   ctx.fillStyle = ground;
   ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // Each side of the world has its own colour cast over the whole land: overlay blends it into the greens and blues.
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = SIDE_COLOR[g.scene.side] ?? '#888';
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
 }
 
 // Floating motes in front of the plants: pollen in spring, glowing fireflies in summer.
@@ -299,6 +353,27 @@ function motes(ctx: CanvasRenderingContext2D, g: Garden, season: Season): void {
       ctx.fill();
     }
   }
+}
+
+// Rain: a grey wash over the land and slanted streaks falling across it, fading in and out with the shower.
+function drawRain(ctx: CanvasRenderingContext2D, g: Garden): void {
+  const rain = rainIntensity(g);
+  if (rain <= 0) return;
+  ctx.save();
+  ctx.fillStyle = `rgba(70, 95, 120, ${0.16 * rain})`;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = `rgba(200, 225, 245, ${0.5 * rain})`;
+  ctx.lineWidth = 1.2;
+  const t = g.time;
+  ctx.beginPath();
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 73.7 + t * 260) % W;
+    const y = (i * 47.3 + t * 420) % (GROUND_Y + 40);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 5, y - 14);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 // A soft darkening towards the corners, like a lens, to pull the eye to the middle.
@@ -346,25 +421,18 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     drawPlant(ctx, p, g.time, season);
   }
 
-  // Mood icons go last, so no plant can paint over them.
+  // Mood icons go last, so no plant can paint over them. They are bare emoji, with a soft light glow so they
+  // read on any sky. In a crowded garden they get smaller, and seedlings get none.
+  const count = g.plants.length;
+  const size = count > 18 ? 16 : count > 10 ? 20 : 24;
   for (const p of g.plants) {
-    // A white disc with a soft shadow and a thin ring behind each mood icon, so it reads on every sky and hill.
+    if (p.grow < 0.12) continue;
     const my = GROUND_Y - heightOf(p) - 18;
     ctx.save();
-    ctx.shadowColor = 'rgba(20, 30, 20, 0.35)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.beginPath();
-    ctx.arc(p.x, my, 18, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+    ctx.shadowBlur = 5;
+    emoji(ctx, MOOD[moodOf(p)], p.x, my, size);
     ctx.restore();
-    ctx.strokeStyle = 'rgba(45, 59, 46, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(p.x, my, 18, 0, Math.PI * 2);
-    ctx.stroke();
-    emoji(ctx, MOOD[moodOf(p)], p.x, my, 22);
   }
 
   for (const l of g.leaves) {
@@ -385,5 +453,6 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
   ctx.globalAlpha = 1;
 
   motes(ctx, g, season);
+  drawRain(ctx, g);
   vignette(ctx);
 }

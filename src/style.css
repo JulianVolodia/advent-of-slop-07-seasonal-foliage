@@ -103,9 +103,15 @@ body {
   font: 700 0.8rem system-ui, sans-serif;
 }
 
+.board {
+  width: min(100%, 800px, calc((100vh - 9.5rem) * 4 / 3));
+  display: grid;
+  gap: 10px;
+}
+
 .stage {
   position: relative;
-  width: min(100%, 800px, calc((100vh - 5rem) * 4 / 3));
+  width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: 14px;
   overflow: hidden;
@@ -146,7 +152,7 @@ body {
 
 .note {
   position: absolute;
-  top: 10px;
+  top: 80px;
   right: 12px;
   margin: 0;
   max-width: 55%;
@@ -159,12 +165,8 @@ body {
   pointer-events: none;
 }
 
-/* Two rows along the bottom: the tools on top, the species under them. */
+/* Two rows under the garden: the tools on top, the species under them. */
 .dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 8px;
   display: grid;
   gap: 6px;
   justify-items: center;
@@ -238,5 +240,42 @@ body {
   .intro {
     order: 2;
     max-width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  .board {
+    width: 100%;
+  }
+
+  .stage {
+    aspect-ratio: 3 / 4;
+  }
+
+  .hud {
+    max-width: 70%;
+  }
+
+  .hud .big {
+    font-size: 1rem;
+  }
+
+  .hud .small {
+    font-size: 0.72rem;
+  }
+
+  .speed {
+    top: auto;
+    bottom: 8px;
+    right: 8px;
+  }
+
+  .speed button {
+    min-width: 2.2rem;
+  }
+
+  .dock button {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.75rem;
   }
 }
