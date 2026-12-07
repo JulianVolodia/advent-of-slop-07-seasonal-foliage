@@ -33,6 +33,8 @@ const PALETTE: Record<Season, Palette> = {
   winter: { skyTop: '#d9e4ec', skyBottom: '#f7fafc', ground: '#e9f0f4', leaf: '#8aa39a', leafDark: '#56705f', accent: '#b9d3e3' },
 };
 
+// Ferns are a deeper green in spring and summer, so they stand out from the lighter hills.
+const FERN_GREEN: Record<Season, string> = { spring: '#3f8a47', summer: '#1f7434', autumn: '#e8772e', winter: '#6f8f80' };
 const MOOD: Record<Mood, string> = { happy: '😊', ok: '😐', sad: '😟', dying: '🥀' };
 const TRUNK = '#6b4f36';
 
@@ -79,7 +81,7 @@ function fern(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Sea
   const rnd = mulberry32(p.seed);
   const h = heightOf(p);
   const n = 11;
-  ctx.strokeStyle = season === 'autumn' ? pal.accent : pal.leaf;
+  ctx.strokeStyle = season === 'autumn' ? pal.accent : FERN_GREEN[season];
   ctx.lineWidth = Math.max(1.2, 2 * p.size);
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.7 + (rnd() - 0.5) * 0.12;
@@ -224,7 +226,7 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
   ctx.fillRect(0, 0, W, GROUND_Y);
 
   // The sun crosses the sky once per season, with a soft bloom around it.
-  const f = (t - Math.floor(t / SEASON_S) * SEASON_S) / SEASON_S;
+  const f = ((t - Math.floor(t / SEASON_S) * SEASON_S) / SEASON_S + g.scene.sunStart) % 1;
   const sx = W * (0.1 + 0.8 * f);
   const sy = GROUND_Y * (0.5 - 0.36 * Math.sin(Math.PI * f));
   const sunRgb = SUN[season];
@@ -242,7 +244,7 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
   // Clouds drift slowly, each a few overlapping soft blobs.
   ctx.fillStyle = season === 'winter' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.55)';
   for (let i = 0; i < 5; i++) {
-    const cx = ((i * 211 + t * (5 + i * 2)) % (W + 240)) - 120;
+    const cx = (((g.scene.clouds[i] ?? 0) + t * (5 + i * 2)) % (W + 240)) - 120;
     const cy = 50 + ((i * 47) % 110);
     for (const [dx, dy, r] of [[0, 0, 26], [28, -8, 22], [-26, 4, 18], [50, 4, 16]] as const) {
       ctx.beginPath();
@@ -251,10 +253,12 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
     }
   }
 
-  const [far, mid, near] = HILLS[season];
-  hillRange(ctx, GROUND_Y - 150, 34, 0.011, 1.3, far);
-  hillRange(ctx, GROUND_Y - 80, 26, 0.017, 4.1, mid);
-  hillRange(ctx, GROUND_Y - 16, 12, 0.028, 2.2, near);
+  // The three hill ranges take their shape from the seed; the season only sets their colours.
+  const colors = HILLS[season];
+  const bases = [150, 80, 16];
+  g.scene.hills.forEach((h, i) => {
+    hillRange(ctx, GROUND_Y - (bases[i] ?? 0) + h.lift, h.amp, h.freq, h.phase, colors[i] ?? colors[0]);
+  });
 
   // The ground: lit from above, darker towards the front.
   const ground = ctx.createLinearGradient(0, GROUND_Y, 0, H);

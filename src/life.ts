@@ -96,6 +96,7 @@ export interface Garden {
   plants: Plant[];
   compost: Compost[];
   bag: number; // compost the gardener is carrying
+  scene: Scene; // the look of the land, drawn from the seed
   mulch: Mulch[];
   leaves: Leaf[];
   flakes: Flake[];
@@ -141,6 +142,38 @@ export function moodOf(p: Plant): Mood {
   return 'dying';
 }
 
+// The look of the land, generated from the seed: where the sun starts, where the clouds are,
+// and the shape of the three hill ranges. The same seed always gives the same land.
+export interface HillLayer {
+  amp: number;
+  freq: number;
+  phase: number;
+  lift: number; // moves the whole range up or down a little, in pixels
+}
+
+export interface Scene {
+  sunStart: number; // 0 to 1: where in its arc the sun starts each season
+  clouds: number[]; // starting x of each of the five clouds
+  hills: HillLayer[]; // far, middle, near
+}
+
+const HILL_AMP = [34, 26, 12];
+const HILL_FREQ = [0.011, 0.017, 0.028];
+
+export function sceneFor(seed: number): Scene {
+  const r = mulberry32(Math.imul(Math.floor(seed), 0x9e3779b1) ^ 0x5bd1e995);
+  return {
+    sunStart: r(),
+    clouds: Array.from({ length: 5 }, () => r() * (W + 240)),
+    hills: HILL_AMP.map((amp, i) => ({
+      amp: amp * (0.8 + r() * 0.45),
+      freq: (HILL_FREQ[i] ?? 0.02) * (0.8 + r() * 0.45),
+      phase: r() * Math.PI * 2,
+      lift: (r() - 0.5) * 14,
+    })),
+  };
+}
+
 export function newGarden(seed: number): Garden {
   const g: Garden = {
     time: 0,
@@ -149,6 +182,7 @@ export function newGarden(seed: number): Garden {
     plants: [],
     compost: [],
     bag: 0,
+    scene: sceneFor(seed),
     mulch: [],
     leaves: [],
     flakes: [],
@@ -158,12 +192,17 @@ export function newGarden(seed: number): Garden {
   // A composed opening scene, read left to right: a young fern at the edge, a tall tree just left of
   // centre, a fern in front of it, a slime pool on the right, and a pair of mushrooms at the far right.
   // Taller and bigger plants sit behind and near the middle, so the eye lands on the tree.
-  sow(g, 'fern', W * 0.14, 0.5);
+  sow(g, 'fern', W * 0.07, 0.5);
+  sow(g, 'tree', W * 0.2, 0.5);
+  sow(g, 'fern', W * 0.3, 0.6);
   sow(g, 'tree', W * 0.36, 0.95);
+  sow(g, 'slime', W * 0.45, 0.5);
   sow(g, 'fern', W * 0.5, 0.8);
   sow(g, 'slime', W * 0.66, 0.85);
+  sow(g, 'mushroom', W * 0.74, 0.4);
   sow(g, 'mushroom', W * 0.82, 0.7);
   sow(g, 'mushroom', W * 0.88, 0.45);
+  sow(g, 'fern', W * 0.95, 0.6);
   return g;
 }
 
