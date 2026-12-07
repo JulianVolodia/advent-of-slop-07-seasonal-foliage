@@ -35,7 +35,8 @@ const PALETTE: Record<Season, Palette> = {
 
 // Ferns are a deeper green in spring and summer, so they stand out from the lighter hills.
 const FERN_GREEN: Record<Season, string> = { spring: '#3f8a47', summer: '#1f7434', autumn: '#e8772e', winter: '#6f8f80' };
-const MOOD: Record<Mood, string> = { happy: '😊', ok: '😐', sad: '😟', dying: '🥀' };
+// The four moods, as clear icons: a smile, a water tank (fine), a broken heart (thirsty) and a dying rose.
+const MOOD: Record<Mood, string> = { happy: '😊', ok: '🚰', sad: '💔', dying: '🥀' };
 const TRUNK = '#6b4f36';
 
 function emoji(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, alpha = 1): void {
@@ -341,7 +342,13 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     ctx.ellipse(p.x + 3, GROUND_Y + 2, 6 + heightOf(p) * 0.22, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
     drawPlant(ctx, p, g.time, season);
-    emoji(ctx, MOOD[moodOf(p)], p.x, GROUND_Y - heightOf(p) - 18, 16);
+    // A white disc behind each mood icon, so it reads clearly on every season's sky and hills.
+    const my = GROUND_Y - heightOf(p) - 18;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(p.x, my, 15, 0, Math.PI * 2);
+    ctx.fill();
+    emoji(ctx, MOOD[moodOf(p)], p.x, my, 20);
   }
 
   for (const l of g.leaves) {
