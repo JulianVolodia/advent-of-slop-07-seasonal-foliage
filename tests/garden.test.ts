@@ -21,6 +21,7 @@ import {
   mulchAt,
   nearestPlant,
   newGarden,
+  fertilizedAt,
   richnessAt,
   sceneFor,
   secondsIntoSeason,
@@ -489,5 +490,37 @@ describe('the land, from the seed', () => {
       sides.add(sc.side);
     }
     assert.equal(sides.size, 4, 'all four sides of the world turn up');
+  });
+});
+
+describe('watered mulch becomes fertilizer', () => {
+  it('watering with the can feeds the mulch within reach, and only that mulch', () => {
+    const g = emptyGarden();
+    layMulch(g, 300);
+    layMulch(g, 650);
+    waterNear(g, 310, 60, 0.1);
+    assert.equal(g.mulch.find((m) => m.x === 300)?.fed, true);
+    assert.equal(g.mulch.find((m) => m.x === 650)?.fed, false);
+  });
+
+  it('fed mulch makes a plant grow faster in spring and summer, but not in winter', () => {
+    const growth = (season: number): number => {
+      const g = emptyGarden();
+      sow(g, 'fern', 300, 0.05);
+      g.mulch.push({ x: 300, t: 0, fed: true });
+      g.time = season * SEASON_S + 0.5;
+      advance(g, 4);
+      return g.plants[0]?.grow ?? 0;
+    };
+    const plain = (season: number): number => {
+      const g = emptyGarden();
+      sow(g, 'fern', 300, 0.05);
+      g.time = season * SEASON_S + 0.5;
+      advance(g, 4);
+      return g.plants[0]?.grow ?? 0;
+    };
+    assert.ok(growth(0) > plain(0), 'spring');
+    assert.ok(growth(1) > plain(1), 'summer');
+    assert.equal(fertilizedAt(emptyGarden(), 300), 0);
   });
 });

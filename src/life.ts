@@ -63,6 +63,7 @@ export interface Plant {
 export interface Mulch {
   x: number;
   t: number; // seconds since it was laid; it is gone after MULCH_S
+  fed: boolean; // watered with the can: in spring, summer and autumn it then works as fertilizer
 }
 
 // A dead plant becomes a compost patch. Living plants near it grow faster and drink less,
@@ -252,7 +253,17 @@ export function waterNear(g: Garden, x: number, reach: number, amount: number): 
     p.pulse = 1;
     count++;
   }
+  // Water on mulch turns it into fertilizer.
+  for (const m of g.mulch) {
+    if (Math.abs(m.x - x) <= reach) m.fed = true;
+  }
   return count;
+}
+
+// 1 when fertilized mulch lies close enough to x to feed the plant there, outside winter; otherwise 0.
+export function fertilizedAt(g: Garden, x: number): number {
+  if (seasonAt(g.time) === 'winter') return 0;
+  return g.mulch.some((m) => m.fed && Math.abs(m.x - x) <= MULCH_REACH) ? 1 : 0;
 }
 
 // The plant under a point on the ground, or the nearest one by its trunk. Undefined when there is none.
@@ -308,7 +319,7 @@ export function spreadCompost(g: Garden, x: number): boolean {
 
 export function layMulch(g: Garden, x: number): boolean {
   if (g.mulch.length >= MAX_MULCH) return false;
-  g.mulch.push({ x: clamp(x, 16, W - 16), t: 0 });
+  g.mulch.push({ x: clamp(x, 16, W - 16), t: 0, fed: false });
   return true;
 }
 
@@ -353,7 +364,7 @@ export function tick(g: Garden, dt: number): void {
 
   for (const p of g.plants) {
     p.energy = Math.min(1, p.energy + rain * RAIN_WATER * dt);
-    const rich = richnessAt(g, p.x);
+    const rich = Math.max(richnessAt(g, p.x), fertilizedAt(g, p.x));
     const warm = mulchAt(g, p.x);
     // Under mulch, winter still lets a plant grow a little, and it loses less water.
     const seasonGrowth = growth + (warm && season === 'winter' ? MULCH_WINTER_GROWTH : 0);
