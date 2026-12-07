@@ -65,7 +65,7 @@ function tint(hex: string, amt: number): string {
   return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
 }
 
-function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season, worldSeed: number): void {
+function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season, worldSeed: number, time: number): void {
   const stage = Math.min(4, Math.floor(p.age / 40)); // a new stage every 40 seconds of age
   const rnd = mulberry32(treeHash(worldSeed, p.x, stage));
   const trunk = heightOf(p) * 0.26;
@@ -77,36 +77,78 @@ function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Sea
   const bark = tint(TRUNK, barkTone);
   const tipSize = (5 + rnd() * 3) * p.size * Math.min(1, p.grow * 1.5);
 
+  // Each branch is a chain of cells. A cell swells and shrinks over time, and each one curls a little, so the
+  // branch bends and stretches. Child branches start where their parent's last cell ends, so every move of a
+  // lower cell carries everything above it: the branches, the crown and the leaves.
+  const CELLS = 4;
   const branch = (x: number, y: number, len: number, ang: number, depth: number): void => {
-    const x2 = x + Math.sin(ang) * len;
-    const y2 = y - Math.cos(ang) * len;
+    const path: number[] = [x, y];
+    let cx = x;
+    let cy = y;
+    let ca = ang;
+    const joints: number[] = [];
+    const jointAngles: number[] = [];
+    for (let i = 0; i < CELLS; i++) {
+      const phase = rnd() * Math.PI * 2;
+      const curl = (rnd() - 0.5) * 0.25; // this cell's fixed curl
+      const pulse = Math.sin(time * 0.9 + phase + depth * 0.7); // swelling and shrinking
+      const sway = 0.08 * Math.sin(time * 0.6 + phase); // the sway travels up the chain
+      ca += curl + sway * 0.3;
+      const cl = (len / CELLS) * (1 + 0.18 * pulse);
+      cx += Math.sin(ca) * cl;
+      cy -= Math.cos(ca) * cl;
+      path.push(cx, cy);
+      joints.push(cx, cy);
+      jointAngles.push(ca);
+    }
     ctx.strokeStyle = depth === 0 ? bark : TRUNK;
     ctx.lineWidth = Math.max(1, (4 - depth) * 2.2 * p.size);
-    // Each segment bends to one side, so the branch curves as it grows instead of running straight.
-    const bend = (rnd() - 0.5) * 0.6 * len;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo((x + x2) / 2 + Math.cos(ang) * bend, (y + y2) / 2 + Math.sin(ang) * bend, x2, y2);
+    ctx.moveTo(path[0] ?? x, path[1] ?? y);
+    for (let i = 2; i < path.length; i += 2) ctx.lineTo(path[i] ?? cx, path[i + 1] ?? cy);
     ctx.stroke();
+    if (depth <= 1) {
+      // The cell joints of the thick branches, as small dots.
+      ctx.fillStyle = tint(TRUNK, -0.25);
+      for (let i = 0; i < joints.length; i += 2) {
+        ctx.beginPath();
+        ctx.arc(joints[i] ?? cx, joints[i + 1] ?? cy, ctx.lineWidth * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     if (depth === depthMax) {
       ctx.fillStyle = colors[Math.floor(rnd() * colors.length)] ?? pal.leaf;
       ctx.beginPath();
-      ctx.arc(x2, y2, tipSize, 0, Math.PI * 2);
+      ctx.arc(cx, cy, tipSize, 0, Math.PI * 2);
       ctx.fill();
       // Leaf texture: a few darker dots on each crown tip.
       ctx.fillStyle = tint(pal.leafDark, -0.35);
       for (let k = 0; k < 3; k++) {
         ctx.beginPath();
-        ctx.arc(x2 + (rnd() - 0.5) * tipSize, y2 + (rnd() - 0.5) * tipSize, 1 + rnd(), 0, Math.PI * 2);
+        ctx.arc(cx + (rnd() - 0.5) * tipSize, cy + (rnd() - 0.5) * tipSize, 1 + rnd(), 0, Math.PI * 2);
         ctx.fill();
       }
       return;
     }
-    // Every child gets its own angle and length, so no two branches repeat the same fork.
+    // The branch carries on from its end, and sometimes it forks into three there. Every child gets its own
+    // angle and length, so no two forks repeat each other.
     const spread = (0.2 + rnd() * 0.45) * (1 + 1.6 * p.grow);
     const k = 0.6 + rnd() * 0.2;
-    branch(x2, y2, len * k * (0.85 + rnd() * 0.3), ang - spread + (rnd() - 0.5) * 0.25, depth + 1);
-    branch(x2, y2, len * k * (0.85 + rnd() * 0.3), ang + spread + (rnd() - 0.5) * 0.25, depth + 1);
+    const forks = depth < 2 && rnd() < 0.3 ? 3 : 2;
+    for (let f = 0; f < forks; f++) {
+      const side = forks === 2 ? (f === 0 ? -1 : 1) : f - 1; // -1, 0 or 1
+      branch(cx, cy, len * k * (0.85 + rnd() * 0.3), ca + side * spread + (rnd() - 0.5) * 0.25, depth + 1);
+    }
+    // Side sprouts: a new branch can grow out of the middle of this one, and this one keeps going.
+    if (depth <= depthMax - 2) {
+      for (let idx = 0; idx < CELLS - 1; idx++) {
+        if (rnd() >= 0.3) continue;
+        const sx = joints[idx * 2] ?? cx;
+        const sy = joints[idx * 2 + 1] ?? cy;
+        const sa = jointAngles[idx] ?? ca;
+        branch(sx, sy, len * 0.35 * (0.8 + rnd() * 0.4), sa + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), depth + 1);
+      }
+    }
   };
   // Bark texture: short darker streaks up the trunk.
   ctx.strokeStyle = tint(bark, -0.3);
@@ -122,7 +164,11 @@ function tree(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Sea
   branch(p.x, GROUND_Y, trunk, 0, 0);
 }
 
-function fern(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season): void {
+// The same cell mechanics for every plant: a plant is a chain of cells, each one swelling and shrinking and curling
+// a little, so the movement travels up the chain to whatever sits on it (fronds, leaflets, caps).
+const FROND_CELLS = 5;
+
+function fern(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Season, time: number): void {
   const rnd = mulberry32(p.seed);
   const h = heightOf(p);
   const n = 11;
@@ -131,29 +177,36 @@ function fern(ctx: CanvasRenderingContext2D, p: Plant, pal: Palette, season: Sea
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.7 + (rnd() - 0.5) * 0.12;
     const len = h * (0.75 + rnd() * 0.25);
-    const bx = p.x;
-    const by = GROUND_Y;
-    const tx = bx + Math.cos(a) * len;
-    const ty = by + Math.sin(a) * len;
-    const cx = bx + Math.cos(a) * len * 0.55;
-    const cy = by + Math.sin(a) * len * 0.85;
+    const phase = rnd() * Math.PI * 2;
+    const droop = Math.sign(Math.cos(a)) * 0.05; // each frond arches outward a little more along its length
+    let x = p.x;
+    let y = GROUND_Y;
+    let ca = a;
+    const path: number[] = [x, y];
+    const joints: { x: number; y: number; a: number }[] = [];
+    for (let c = 0; c < FROND_CELLS; c++) {
+      ca += droop + 0.05 * Math.sin(time * 0.7 + phase + c * 0.6); // the sway travels up the frond
+      const cl = (len / FROND_CELLS) * (1 + 0.16 * Math.sin(time * 0.9 + phase + c));
+      x += Math.cos(ca) * cl;
+      y += Math.sin(ca) * cl;
+      path.push(x, y);
+      joints.push({ x, y, a: ca });
+    }
     ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.quadraticCurveTo(cx, cy, tx, ty);
+    ctx.moveTo(path[0] ?? p.x, path[1] ?? GROUND_Y);
+    for (let k = 2; k < path.length; k += 2) ctx.lineTo(path[k] ?? x, path[k + 1] ?? y);
     ctx.stroke();
-    for (let k = 1; k <= 6; k++) {
-      const t = k / 7;
-      const px = (1 - t) * (1 - t) * bx + 2 * (1 - t) * t * cx + t * t * tx;
-      const py = (1 - t) * (1 - t) * by + 2 * (1 - t) * t * cy + t * t * ty;
-      const L = len * 0.12 * (1 - t * 0.5);
+    // Leaflets sit on the joints and turn with them.
+    joints.forEach((j, idx) => {
+      const L = len * 0.12 * (1 - (idx / FROND_CELLS) * 0.5);
       for (const s of [-1, 1]) {
-        const la = a + s * 1.1;
+        const la = j.a + s * 1.1;
         ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px + Math.cos(la) * L, py + Math.sin(la) * L);
+        ctx.moveTo(j.x, j.y);
+        ctx.lineTo(j.x + Math.cos(la) * L, j.y + Math.sin(la) * L);
         ctx.stroke();
       }
-    }
+    });
   }
 }
 
@@ -164,7 +217,9 @@ function slime(ctx: CanvasRenderingContext2D, p: Plant, time: number): void {
   ctx.beginPath();
   for (let i = 0; i <= 32; i++) {
     const th = (i / 32) * Math.PI * 2;
-    const r = R * (1 + 0.1 * Math.sin(3 * th + time * 2.4 + phase) + 0.05 * Math.sin(5 * th - time * 1.7));
+    // A pulse starts at the ground and rolls up over the blob: each part of the outline is a cell, and it lags the one below.
+    const wave = 0.07 * Math.sin(time * 1.5 - (1 - Math.sin(th)) * 3 + phase);
+    const r = R * (1 + 0.1 * Math.sin(3 * th + time * 2.4 + phase) + 0.05 * Math.sin(5 * th - time * 1.7) + wave);
     const x = p.x + Math.cos(th) * r * 1.2;
     const y = cy + Math.sin(th) * r * 0.8;
     if (i === 0) ctx.moveTo(x, y);
@@ -182,25 +237,43 @@ function slime(ctx: CanvasRenderingContext2D, p: Plant, time: number): void {
   ctx.fill();
 }
 
-function mushroom(ctx: CanvasRenderingContext2D, p: Plant, season: Season): void {
+function mushroom(ctx: CanvasRenderingContext2D, p: Plant, season: Season, time: number): void {
   const h = heightOf(p);
   const stemH = h * 0.62;
   const capR = Math.max(3, h * 0.36);
-  const capY = GROUND_Y - stemH;
-  ctx.fillStyle = '#f2e8d5';
-  ctx.fillRect(p.x - capR * 0.22, capY, capR * 0.44, stemH);
+  const phase = (p.seed % 1000) / 160;
+  // The stem is three cells. They lean and stretch a little, and the cap rides on the top cell.
+  let x = p.x;
+  let y = GROUND_Y;
+  let a = -Math.PI / 2;
+  ctx.strokeStyle = '#f2e8d5';
+  ctx.lineWidth = Math.max(2, capR * 0.44);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  for (let c = 0; c < 3; c++) {
+    a += 0.05 * Math.sin(time * 0.8 + phase + c);
+    const cl = (stemH / 3) * (1 + 0.08 * Math.sin(time * 1.1 + phase + c * 0.7));
+    x += Math.cos(a) * cl;
+    y += Math.sin(a) * cl;
+    ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a + Math.PI / 2);
   ctx.fillStyle = season === 'autumn' ? '#e0743c' : '#d1495b';
   ctx.beginPath();
-  ctx.ellipse(p.x, capY, capR, capR * 0.65, 0, Math.PI, Math.PI * 2);
+  ctx.ellipse(0, 0, capR, capR * 0.65, 0, Math.PI, Math.PI * 2);
   ctx.fill();
   if (p.grow > 0.5) {
     ctx.fillStyle = '#fff7ea';
     for (const [dx, dy] of [[-0.45, -0.1], [0.2, -0.3], [0.5, 0.05]] as const) {
       ctx.beginPath();
-      ctx.arc(p.x + dx * capR, capY + dy * capR, capR * 0.14, 0, Math.PI * 2);
+      ctx.arc(dx * capR, dy * capR, capR * 0.14, 0, Math.PI * 2);
       ctx.fill();
     }
   }
+  ctx.restore();
 }
 
 function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season: Season, worldSeed: number): void {
@@ -221,16 +294,16 @@ function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season
   }
   switch (p.species) {
     case 'tree':
-      tree(ctx, p, pal, season, worldSeed);
+      tree(ctx, p, pal, season, worldSeed, time);
       break;
     case 'fern':
-      fern(ctx, p, pal, season);
+      fern(ctx, p, pal, season, time);
       break;
     case 'slime':
       slime(ctx, p, time);
       break;
     case 'mushroom':
-      mushroom(ctx, p, season);
+      mushroom(ctx, p, season, time);
       break;
   }
 }
