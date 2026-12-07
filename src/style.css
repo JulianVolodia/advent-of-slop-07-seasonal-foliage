@@ -117,16 +117,27 @@ body {
   pointer-events: none;
 }
 
-.species {
+/* Two rows along the bottom: the tools on top, the species under them. */
+.dock {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 8px;
-  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.dock .row {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-  width: calc(100% - 24px);
+  max-width: 100%;
+}
+
+.dock button {
+  white-space: nowrap;
 }
 
 .speed {
