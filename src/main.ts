@@ -64,6 +64,44 @@ const seedLink = el<HTMLAnchorElement>('seed-link');
 seedLink.href = `?seed=${seed}`;
 seedLink.textContent = String(seed);
 
+// Every seed visited is remembered in this browser, newest first, so any garden can be opened again.
+const HISTORY_KEY = 'seasonal-foliage.seeds';
+const HISTORY_MAX = 60;
+
+function loadHistory(): number[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(list: number[]): void {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+  } catch {
+    // Private browsing may refuse storage: the list then lasts for this visit only.
+  }
+}
+
+const seeds = [seed, ...loadHistory().filter((s) => s !== seed)].slice(0, HISTORY_MAX);
+saveHistory(seeds);
+
+const historyList = el<HTMLOListElement>('history');
+historyList.replaceChildren(
+  ...seeds.map((s) => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = `?seed=${s}`;
+    link.textContent = String(s);
+    if (s === seed) link.setAttribute('aria-current', 'true');
+    item.append(link);
+    return item;
+  }),
+);
+
 // The tool in hand: a species to plant, the watering can, or mulch.
 type Tool = 'plant' | 'can' | 'mulch' | 'collect' | 'spread';
 let species: Species = 'tree';

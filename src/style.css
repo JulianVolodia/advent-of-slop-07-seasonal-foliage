@@ -49,6 +49,48 @@ body {
   font-size: 0.9rem;
 }
 
+.history {
+  margin-top: 1.1rem;
+}
+
+.history h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  color: #2f6b3a;
+}
+
+/* A scrollable list of every garden seed visited, newest first. */
+.history-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  list-style: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(45, 59, 46, 0.12);
+}
+
+.history-list li {
+  margin: 0.15rem 0;
+  font-size: 0.9rem;
+}
+
+.history-list a {
+  color: #2d3b2e;
+  text-decoration: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.history-list a:hover {
+  text-decoration: underline;
+}
+
+.history-list a[aria-current='true'] {
+  font-weight: 700;
+  color: #2f6b3a;
+}
+
 .intro .seed a {
   font-weight: 700;
   color: #2f6b3a;

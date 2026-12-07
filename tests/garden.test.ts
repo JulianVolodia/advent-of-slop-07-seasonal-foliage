@@ -22,6 +22,7 @@ import {
   nearestPlant,
   newGarden,
   richnessAt,
+  sceneFor,
   secondsIntoSeason,
   seasonAt,
   sow,
@@ -460,5 +461,22 @@ describe('randomised play keeps every rule true', () => {
       return JSON.stringify(g.plants);
     };
     assert.equal(run(), run());
+  });
+});
+
+describe('the land, from the seed', () => {
+  it('the same seed gives the same land, and different seeds give different land', () => {
+    assert.deepEqual(sceneFor(12), sceneFor(12));
+    assert.notDeepEqual(sceneFor(12), sceneFor(13));
+  });
+
+  it('every hill range has three layers with sane values', () => {
+    const s = sceneFor(99);
+    assert.equal(s.hills.length, 3);
+    assert.equal(s.clouds.length, 5);
+    assert.ok(s.sunStart >= 0 && s.sunStart < 1);
+    for (const h of s.hills) {
+      assert.ok(h.amp > 0 && Number.isFinite(h.freq) && h.freq > 0);
+    }
   });
 });
