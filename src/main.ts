@@ -47,7 +47,8 @@ const canvas = el<HTMLCanvasElement>('canvas');
 const context = canvas.getContext('2d');
 if (context === null) throw new Error('No 2D canvas');
 const ctx: CanvasRenderingContext2D = context;
-const dpr = Math.min(2, window.devicePixelRatio || 1);
+// Render at up to 3x so the picture stays sharp on 4K and 8K screens too.
+const dpr = Math.min(3, window.devicePixelRatio || 1);
 canvas.width = W * dpr;
 canvas.height = H * dpr;
 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -226,7 +227,7 @@ window.addEventListener('pointerup', () => {
 function updateHud(): void {
   const season = seasonAt(g.time);
   const left = Math.ceil(SEASON_S - secondsIntoSeason(g.time));
-  seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s`;
+  seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s${speed > 1 ? ` · ×${speed}` : ''}`;
   // How many plants are in each mood, so you can see at a glance how the garden is doing.
   const moods = { happy: 0, ok: 0, sad: 0, dying: 0 };
   for (const p of g.plants) moods[moodOf(p)]++;
@@ -244,12 +245,31 @@ function updateHud(): void {
 
 choose('tree');
 
+// Speed: more game seconds per real second. The rules still run in fixed steps, so faster means more steps.
+let speed = 1;
+const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-speed]'));
+
+function setSpeed(s: number): void {
+  speed = s;
+  for (const b of speedButtons) b.setAttribute('aria-pressed', String(Number(b.dataset['speed']) === s));
+}
+
+for (const b of speedButtons) {
+  b.addEventListener('click', () => setSpeed(Number(b.dataset['speed'])));
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 't') return;
+  const order = [1, 2, 4, 8];
+  setSpeed(order[(order.indexOf(speed) + 1) % order.length] ?? 1);
+});
+
 let acc = 0;
 let last = performance.now();
 let hudAt = 0;
 
 function frame(now: number): void {
-  acc = Math.min(0.1, acc + (now - last) / 1000);
+  acc = Math.min(0.1 * speed, acc + ((now - last) / 1000) * speed);
   last = now;
   while (acc >= FIXED_STEP) {
     const diedBefore = g.died;

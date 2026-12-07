@@ -155,10 +155,15 @@ export function newGarden(seed: number): Garden {
     born: 0,
     died: 0,
   };
-  sow(g, 'tree', W * 0.2, 0.55);
-  sow(g, 'fern', W * 0.4, 0.7);
-  sow(g, 'slime', W * 0.6, 0.9);
-  sow(g, 'mushroom', W * 0.8, 0.6);
+  // A composed opening scene, read left to right: a young fern at the edge, a tall tree just left of
+  // centre, a fern in front of it, a slime pool on the right, and a pair of mushrooms at the far right.
+  // Taller and bigger plants sit behind and near the middle, so the eye lands on the tree.
+  sow(g, 'fern', W * 0.14, 0.5);
+  sow(g, 'tree', W * 0.36, 0.95);
+  sow(g, 'fern', W * 0.5, 0.8);
+  sow(g, 'slime', W * 0.66, 0.85);
+  sow(g, 'mushroom', W * 0.82, 0.7);
+  sow(g, 'mushroom', W * 0.88, 0.45);
   return g;
 }
 

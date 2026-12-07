@@ -18,7 +18,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 1.25rem 2rem;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
 }
 
@@ -120,11 +120,37 @@ body {
 .species {
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  bottom: 8px;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  white-space: nowrap;
+  width: calc(100% - 24px);
+}
+
+.speed {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  display: flex;
+  gap: 4px;
+}
+
+.speed button {
+  min-width: 2.6rem;
+  padding: 0.25rem 0.4rem;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  color: #2d3b2e;
+  font: 700 0.75rem system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.speed button[aria-pressed='true'] {
+  border-color: #2f6b3a;
+  background: #ffffff;
 }
 
 .species button {

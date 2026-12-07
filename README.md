@@ -18,6 +18,7 @@ mushrooms are born, grow, age and die as the seasons turn. Plant, water, watch.
   near it grow a little in winter and drink less.
 - **Compost** (keys **C** and **S**): click a compost patch with the collect tool to put it in your bag (up to 9), and
   use the spread tool to lay a bag of compost on the ground.
+- **Speed:** the ×2, ×4 and ×8 buttons in the corner (or **T** to cycle) make time run faster.
 - **Hover** a plant to read its age, water and mood.
 - **Same garden twice:** add `?seed=1` (any number) to the address. Without it, each visit gets a new garden.
 

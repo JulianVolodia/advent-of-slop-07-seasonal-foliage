@@ -5,6 +5,7 @@ import {
   MULCH_REACH,
   MULCH_S,
   H,
+  SEASON_S,
   W,
   heightOf,
   mulberry32,
@@ -187,18 +188,127 @@ function drawPlant(ctx: CanvasRenderingContext2D, p: Plant, time: number, season
   }
 }
 
-export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
-  const season = seasonAt(g.time);
-  const pal = PALETTE[season];
-  ctx.clearRect(0, 0, W, H);
+// Layered scenery: a sky with a sun that travels across each season, drifting clouds,
+// three ranges of hills, and a lit ground. Everything is a function of the game clock, so it needs no state.
+const HILLS: Record<Season, [string, string, string]> = {
+  spring: ['#d6ecc9', '#aed8a0', '#8cc57f'],
+  summer: ['#b5dcc8', '#78bb70', '#4f9d55'],
+  autumn: ['#f0d2a4', '#d9a466', '#b7783f'],
+  winter: ['#eef4f8', '#d3e1eb', '#b9cddb'],
+};
+const SUN: Record<Season, string> = { spring: '255, 243, 176', summer: '255, 246, 200', autumn: '255, 194, 122', winter: '244, 248, 255' };
 
+function frac(x: number): number {
+  return x - Math.floor(x);
+}
+
+function hillRange(ctx: CanvasRenderingContext2D, base: number, amp: number, freq: number, phase: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) {
+    const y = base - amp * (Math.sin(x * freq + phase) * 0.6 + Math.sin(x * freq * 2.3 + phase * 1.7) * 0.4);
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal: Palette): void {
+  const t = g.time;
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
   sky.addColorStop(0, pal.skyTop);
   sky.addColorStop(1, pal.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, GROUND_Y);
-  ctx.fillStyle = pal.ground;
+
+  // The sun crosses the sky once per season, with a soft bloom around it.
+  const f = (t - Math.floor(t / SEASON_S) * SEASON_S) / SEASON_S;
+  const sx = W * (0.1 + 0.8 * f);
+  const sy = GROUND_Y * (0.5 - 0.36 * Math.sin(Math.PI * f));
+  const sunRgb = SUN[season];
+  const bloom = ctx.createRadialGradient(sx, sy, 0, sx, sy, 190);
+  bloom.addColorStop(0, `rgba(${sunRgb}, 0.7)`);
+  bloom.addColorStop(0.35, `rgba(${sunRgb}, 0.25)`);
+  bloom.addColorStop(1, `rgba(${sunRgb}, 0)`);
+  ctx.fillStyle = bloom;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+  ctx.fillStyle = `rgb(${sunRgb})`;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 24, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clouds drift slowly, each a few overlapping soft blobs.
+  ctx.fillStyle = season === 'winter' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.55)';
+  for (let i = 0; i < 5; i++) {
+    const cx = ((i * 211 + t * (5 + i * 2)) % (W + 240)) - 120;
+    const cy = 50 + ((i * 47) % 110);
+    for (const [dx, dy, r] of [[0, 0, 26], [28, -8, 22], [-26, 4, 18], [50, 4, 16]] as const) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const [far, mid, near] = HILLS[season];
+  hillRange(ctx, GROUND_Y - 150, 34, 0.011, 1.3, far);
+  hillRange(ctx, GROUND_Y - 80, 26, 0.017, 4.1, mid);
+  hillRange(ctx, GROUND_Y - 16, 12, 0.028, 2.2, near);
+
+  // The ground: lit from above, darker towards the front.
+  const ground = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  ground.addColorStop(0, pal.ground);
+  ground.addColorStop(1, 'rgba(20, 40, 25, 0.35)');
+  ctx.fillStyle = ground;
   ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+}
+
+// Floating motes in front of the plants: pollen in spring, glowing fireflies in summer.
+function motes(ctx: CanvasRenderingContext2D, g: Garden, season: Season): void {
+  const t = g.time;
+  if (season === 'spring') {
+    ctx.fillStyle = 'rgba(255, 244, 252, 0.85)';
+    for (let i = 0; i < 36; i++) {
+      const x = (i * 97.3 + t * (8 + (i % 5) * 3)) % W;
+      const y = GROUND_Y * (0.15 + 0.7 * frac(i * 0.618)) + Math.sin(t * 1.1 + i) * 10;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (season === 'summer') {
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 131.7 + Math.sin(t * 0.3 + i) * 40 + W) % W;
+      const y = GROUND_Y * (0.3 + 0.6 * frac(i * 0.37)) + Math.sin(t * 0.9 + i * 2) * 12;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2 + i * 1.7);
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 12);
+      glow.addColorStop(0, `rgba(255, 236, 140, ${0.6 * pulse})`);
+      glow.addColorStop(1, 'rgba(255, 236, 140, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 12, y - 12, 24, 24);
+      ctx.fillStyle = `rgba(255, 252, 214, ${0.4 + 0.6 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// A soft darkening towards the corners, like a lens, to pull the eye to the middle.
+function vignette(ctx: CanvasRenderingContext2D): void {
+  const v = ctx.createRadialGradient(W / 2, H / 2, W * 0.35, W / 2, H / 2, W * 0.75);
+  v.addColorStop(0, 'rgba(20, 30, 20, 0)');
+  v.addColorStop(1, 'rgba(20, 30, 20, 0.28)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+}
+
+export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
+  const season = seasonAt(g.time);
+  const pal = PALETTE[season];
+  ctx.clearRect(0, 0, W, H);
+
+  backdrop(ctx, g, season, pal);
 
   // Mulch: a strip of brown lignin chips on the ground. It fades as the chips break down.
   for (const m of g.mulch) {
@@ -221,6 +331,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
   }
 
   for (const p of g.plants) {
+    // A soft shadow under each plant, so it sits on the ground.
+    ctx.fillStyle = 'rgba(30, 40, 30, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(p.x + 3, GROUND_Y + 2, 6 + heightOf(p) * 0.22, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
     drawPlant(ctx, p, g.time, season);
     emoji(ctx, MOOD[moodOf(p)], p.x, GROUND_Y - heightOf(p) - 18, 16);
   }
@@ -241,4 +356,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  motes(ctx, g, season);
+  vignette(ctx);
 }
