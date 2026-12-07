@@ -157,7 +157,6 @@ export interface Scene {
   clouds: number[]; // starting x of each of the five clouds
   hills: HillLayer[]; // far, middle, near
   side: number; // 0 north, 1 east, 2 south, 3 west: which side of the world this land lies on
-  towers: { x: number; h: number; kind: number }[]; // far architecture silhouettes
   rainSalt: number; // makes this land's rain fall at its own times
 }
 
@@ -176,7 +175,6 @@ export function sceneFor(seed: number): Scene {
       lift: (r() - 0.5) * 14,
     })),
     side: Math.floor(r() * 4),
-    towers: Array.from({ length: 7 }, () => ({ x: r() * W, h: 0.6 + r() * 0.8, kind: Math.floor(r() * 3) })),
     rainSalt: Math.floor(r() * 0x7fffffff),
   };
 }

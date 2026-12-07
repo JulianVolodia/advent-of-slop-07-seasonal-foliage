@@ -481,12 +481,11 @@ describe('the land, from the seed', () => {
     }
   });
 
-  it('every seed has a side of the world and some far architecture', () => {
+  it('every seed has a side of the world', () => {
     const sides = new Set<number>();
     for (let seed = 1; seed <= 60; seed++) {
       const sc = sceneFor(seed);
       assert.ok(sc.side >= 0 && sc.side <= 3 && Number.isInteger(sc.side));
-      assert.equal(sc.towers.length, 7);
       sides.add(sc.side);
     }
     assert.equal(sides.size, 4, 'all four sides of the world turn up');

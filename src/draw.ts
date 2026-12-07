@@ -221,47 +221,8 @@ function hillRange(ctx: CanvasRenderingContext2D, base: number, amp: number, fre
   ctx.fill();
 }
 
-// North, east, south and west each get a colour and a kind of far architecture.
+// North, east, south and west each get a colour.
 const SIDE_COLOR = ['#6fa8ff', '#ffb347', '#3fbf6a', '#b57bff'];
-
-function architecture(ctx: CanvasRenderingContext2D, towers: { x: number; h: number; kind: number }[], baseY: number, color: string): void {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.55;
-  for (const t of towers) {
-    const h = 46 * t.h;
-    const base = baseY + 2;
-    ctx.beginPath();
-    if (t.kind === 0) {
-      // A spire: a tower with a point.
-      ctx.rect(t.x - 5, base - h, 10, h);
-      ctx.moveTo(t.x - 7, base - h);
-      ctx.lineTo(t.x, base - h * 1.5);
-      ctx.lineTo(t.x + 7, base - h);
-      ctx.closePath();
-    } else if (t.kind === 1) {
-      // A pagoda: three roofs stacked on a pole.
-      ctx.rect(t.x - 1, base - h, 2, h);
-      for (let k = 0; k < 3; k++) {
-        const y = base - (h * (k + 1)) / 3;
-        const w = 15 - k * 4;
-        ctx.moveTo(t.x - w, y);
-        ctx.lineTo(t.x + w, y);
-        ctx.lineTo(t.x + w * 0.55, y - h * 0.12);
-        ctx.lineTo(t.x - w * 0.55, y - h * 0.12);
-        ctx.closePath();
-      }
-    } else {
-      // A dome on a drum.
-      ctx.rect(t.x - 9, base - h * 0.6, 18, h * 0.6);
-      ctx.moveTo(t.x - 9, base - h * 0.6);
-      ctx.arc(t.x, base - h * 0.6, 9, Math.PI, 0);
-      ctx.closePath();
-    }
-    ctx.fill();
-  }
-  ctx.restore();
-}
 
 function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal: Palette): void {
   const t = g.time;
@@ -305,8 +266,6 @@ function backdrop(ctx: CanvasRenderingContext2D, g: Garden, season: Season, pal:
   g.scene.hills.forEach((h, i) => {
     const baseY = GROUND_Y - (bases[i] ?? 0) + h.lift;
     hillRange(ctx, baseY, h.amp, h.freq, h.phase, colors[i] ?? colors[0]);
-    // Far architecture stands on the far range, in the colour of the side of the world.
-    if (i === 0) architecture(ctx, g.scene.towers, baseY, SIDE_COLOR[g.scene.side] ?? '#557');
   });
 
   // The ground: lit from above, darker towards the front.
