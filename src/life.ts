@@ -174,6 +174,12 @@ export function sceneFor(seed: number): Scene {
   };
 }
 
+// A slot of the composed opening scene: the seed moves the plant a little and changes its size a little,
+// so every seed gets its own garden with the same overall arrangement.
+function slot(g: Garden, species: Species, x: number, grow: number): void {
+  sow(g, species, x + (g.rng() - 0.5) * 36, grow * (0.9 + g.rng() * 0.2));
+}
+
 export function newGarden(seed: number): Garden {
   const g: Garden = {
     time: 0,
@@ -192,17 +198,17 @@ export function newGarden(seed: number): Garden {
   // A composed opening scene, read left to right: a young fern at the edge, a tall tree just left of
   // centre, a fern in front of it, a slime pool on the right, and a pair of mushrooms at the far right.
   // Taller and bigger plants sit behind and near the middle, so the eye lands on the tree.
-  sow(g, 'fern', W * 0.07, 0.5);
-  sow(g, 'tree', W * 0.2, 0.5);
-  sow(g, 'fern', W * 0.3, 0.6);
-  sow(g, 'tree', W * 0.36, 0.95);
-  sow(g, 'slime', W * 0.45, 0.5);
-  sow(g, 'fern', W * 0.5, 0.8);
-  sow(g, 'slime', W * 0.66, 0.85);
-  sow(g, 'mushroom', W * 0.74, 0.4);
-  sow(g, 'mushroom', W * 0.82, 0.7);
-  sow(g, 'mushroom', W * 0.88, 0.45);
-  sow(g, 'fern', W * 0.95, 0.6);
+  slot(g, 'fern', W * 0.07, 0.5);
+  slot(g, 'tree', W * 0.2, 0.5);
+  slot(g, 'fern', W * 0.3, 0.6);
+  slot(g, 'tree', W * 0.36, 0.95);
+  slot(g, 'slime', W * 0.45, 0.5);
+  slot(g, 'fern', W * 0.5, 0.8);
+  slot(g, 'slime', W * 0.66, 0.85);
+  slot(g, 'mushroom', W * 0.74, 0.4);
+  slot(g, 'mushroom', W * 0.82, 0.7);
+  slot(g, 'mushroom', W * 0.88, 0.45);
+  slot(g, 'fern', W * 0.95, 0.6);
   return g;
 }
 

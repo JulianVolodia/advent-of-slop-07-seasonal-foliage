@@ -40,6 +40,8 @@ const MOOD: Record<Mood, string> = { happy: '😊', ok: '🚰', sad: '💔', dyi
 const TRUNK = '#6b4f36';
 
 function emoji(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, alpha = 1): void {
+  // The fill colour tints the glyph, so reset it: a white disc left set would wash the emoji out.
+  ctx.fillStyle = '#000000';
   ctx.globalAlpha = alpha;
   ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -342,13 +344,27 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
     ctx.ellipse(p.x + 3, GROUND_Y + 2, 6 + heightOf(p) * 0.22, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
     drawPlant(ctx, p, g.time, season);
-    // A white disc behind each mood icon, so it reads clearly on every season's sky and hills.
+  }
+
+  // Mood icons go last, so no plant can paint over them.
+  for (const p of g.plants) {
+    // A white disc with a soft shadow and a thin ring behind each mood icon, so it reads on every sky and hill.
     const my = GROUND_Y - heightOf(p) - 18;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.save();
+    ctx.shadowColor = 'rgba(20, 30, 20, 0.35)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.beginPath();
-    ctx.arc(p.x, my, 15, 0, Math.PI * 2);
+    ctx.arc(p.x, my, 18, 0, Math.PI * 2);
     ctx.fill();
-    emoji(ctx, MOOD[moodOf(p)], p.x, my, 20);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(45, 59, 46, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(p.x, my, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    emoji(ctx, MOOD[moodOf(p)], p.x, my, 22);
   }
 
   for (const l of g.leaves) {
