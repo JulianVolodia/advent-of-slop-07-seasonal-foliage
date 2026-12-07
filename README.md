@@ -10,8 +10,9 @@ mushrooms are born, grow, age and die as the seasons turn. Plant, water, watch.
 - **Water:** click a plant. Water runs out over time, and a thirsty plant wilts (the face shows how it is doing).
 - **Seasons** last 40 seconds each: spring grows fast, summer dries the ground, autumn sheds leaves from trees and
   ferns, and winter stops growing, with snow.
-- **Death** comes from thirst or from old age. A dead plant leaves a small grave and may drop a new seed nearby.
-  Seeds also blow in from time to time, so the garden keeps going if you leave it.
+- **Death** comes from thirst or from old age. A dead plant turns into **compost**, a dark patch of rich soil that rots
+  away over 30 seconds. Plants growing near it grow faster and drink less while it lasts. A dead plant may also drop a
+  new seed nearby. Seeds also blow in from time to time, so the garden keeps going if you leave it.
 - **Hover** a plant to read its age, water and mood.
 - **Same garden twice:** add `?seed=1` (any number) to the address. Without it, each visit gets a new garden.
 

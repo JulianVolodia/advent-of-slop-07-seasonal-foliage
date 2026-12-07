@@ -1,4 +1,6 @@
 import {
+  COMPOST_REACH,
+  COMPOST_S,
   GROUND_Y,
   H,
   W,
@@ -196,8 +198,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Garden): void {
   ctx.fillStyle = pal.ground;
   ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
 
-  for (const r of g.remains) {
-    emoji(ctx, '🪦', r.x, GROUND_Y - 6, 22, Math.max(0, 1 - r.t / 6));
+  // Compost: a dark patch of rich soil that fades as it rots, with a grave for the first few seconds.
+  for (const c of g.compost) {
+    const strength = Math.max(0, 1 - c.t / COMPOST_S);
+    ctx.fillStyle = `rgba(92, 64, 40, ${0.45 * strength})`;
+    ctx.beginPath();
+    ctx.ellipse(c.x, GROUND_Y + 6, COMPOST_REACH * 0.5, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (c.t < 6) emoji(ctx, '🪦', c.x, GROUND_Y - 6, 22, 1 - c.t / 6);
   }
 
   for (const p of g.plants) {

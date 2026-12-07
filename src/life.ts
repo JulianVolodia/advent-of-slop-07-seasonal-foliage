@@ -27,6 +27,10 @@ export const GROUND_Y = H * 0.84;
 export const SEASON_S = 40; // seconds per season; a year is four seasons
 export const MAX_PLANTS = 250;
 export const WATER = 0.35; // what one watering gives
+export const COMPOST_S = 30; // how long a compost patch takes to rot away
+export const COMPOST_REACH = 90; // how far from the patch its richness reaches, in pixels
+const COMPOST_GROWTH = 0.6; // extra growth speed on rich ground (at the patch itself)
+const COMPOST_THIRST = 0.4; // water saved on rich ground
 
 // Seconds to full size, the tallest a plant gets, and how long it lives on its own (water extends it).
 const MATURE_S: Record<Species, number> = { tree: 46, fern: 20, slime: 12, mushroom: 24 };
@@ -51,9 +55,11 @@ export interface Plant {
   pulse: number; // 1 right after watering, fades to 0
 }
 
-export interface Remains {
+// A dead plant becomes a compost patch. Living plants near it grow faster and drink less,
+// until the patch has rotted away.
+export interface Compost {
   x: number;
-  t: number; // seconds since death; a compost marker fades after 6
+  t: number; // seconds since the death; the patch is gone after COMPOST_S
 }
 
 export interface Leaf {
@@ -78,7 +84,7 @@ export interface Garden {
   nextId: number;
   rng: () => number;
   plants: Plant[];
-  remains: Remains[];
+  compost: Compost[];
   leaves: Leaf[];
   flakes: Flake[];
   born: number;
@@ -129,7 +135,7 @@ export function newGarden(seed: number): Garden {
     nextId: 1,
     rng: mulberry32(seed),
     plants: [],
-    remains: [],
+    compost: [],
     leaves: [],
     flakes: [],
     born: 0,
@@ -209,6 +215,16 @@ function shed(g: Garden, p: Plant): void {
   });
 }
 
+// How rich the ground is at x: 0 for none, up to 1 right on a fresh patch.
+export function richnessAt(g: Garden, x: number): number {
+  let best = 0;
+  for (const c of g.compost) {
+    if (Math.abs(c.x - x) > COMPOST_REACH) continue;
+    best = Math.max(best, 1 - c.t / COMPOST_S);
+  }
+  return best;
+}
+
 export function tick(g: Garden, dt: number): void {
   g.time += dt;
   const season = seasonAt(g.time);
@@ -216,21 +232,22 @@ export function tick(g: Garden, dt: number): void {
   const thirst = THIRST[season];
 
   for (const p of g.plants) {
+    const rich = richnessAt(g, p.x);
     p.age += dt;
     p.pulse = Math.max(0, p.pulse - dt * 2);
-    p.grow = Math.min(1, p.grow + (dt * growth) / MATURE_S[p.species]);
-    p.energy = Math.max(0, p.energy - (dt * thirst) / LIFE_S[p.species]);
+    p.grow = Math.min(1, p.grow + (dt * growth * (1 + COMPOST_GROWTH * rich)) / MATURE_S[p.species]);
+    p.energy = Math.max(0, p.energy - (dt * thirst * (1 - COMPOST_THIRST * rich)) / LIFE_S[p.species]);
     const sheds = p.species === 'tree' || p.species === 'fern';
     if (season === 'autumn' && sheds && p.grow > 0.5 && g.rng() < dt * 0.5) shed(g, p);
   }
 
-  // Death: thirst or old age. A dead plant leaves a marker and may drop a seed nearby.
+  // Death: thirst or old age. A dead plant turns into compost and may drop a seed nearby.
   const gone = g.plants.filter((p) => p.energy <= 0 || p.age >= LIFE_S[p.species]);
   if (gone.length > 0) {
     g.plants = g.plants.filter((p) => !gone.includes(p));
     g.died += gone.length;
     for (const p of gone) {
-      g.remains.push({ x: p.x, t: 0 });
+      g.compost.push({ x: p.x, t: 0 });
       if (g.rng() < 0.6) sow(g, p.species, p.x + (g.rng() - 0.5) * 120);
     }
   }
@@ -242,8 +259,8 @@ export function tick(g: Garden, dt: number): void {
     sow(g, species, parent.x + (g.rng() - 0.5) * 300);
   }
 
-  for (const r of g.remains) r.t += dt;
-  g.remains = g.remains.filter((r) => r.t < 6);
+  for (const c of g.compost) c.t += dt;
+  g.compost = g.compost.filter((c) => c.t < COMPOST_S);
 
   for (const l of g.leaves) {
     l.t += dt;
