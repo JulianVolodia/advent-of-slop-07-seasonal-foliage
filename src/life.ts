@@ -25,7 +25,7 @@ export const W = 800;
 export const H = 600;
 export const GROUND_Y = H * 0.84;
 export const SEASON_S = 40; // seconds per season; a year is four seasons
-export const MAX_PLANTS = 70;
+export const MAX_PLANTS = 250;
 export const WATER = 0.35; // what one watering gives
 
 // Seconds to full size, the tallest a plant gets, and how long it lives on its own (water extends it).

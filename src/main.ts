@@ -167,7 +167,10 @@ function updateHud(): void {
   const season = seasonAt(g.time);
   const left = Math.ceil(SEASON_S - secondsIntoSeason(g.time));
   seasonLine.textContent = `Year ${yearAt(g.time)} · ${SEASON_LABEL[season]} · next in ${left} s`;
-  statsLine.textContent = `Alive ${g.plants.length} · Born ${g.born} · Died ${g.died} · Compost ${g.remains.length}`;
+  // How many plants are in each mood, so you can see at a glance how the garden is doing.
+  const moods = { happy: 0, ok: 0, sad: 0, dying: 0 };
+  for (const p of g.plants) moods[moodOf(p)]++;
+  statsLine.textContent = `Alive ${g.plants.length} · 😊 ${moods.happy} · 😐 ${moods.ok} · 😟 ${moods.sad} · 🥀 ${moods.dying} · Born ${g.born} · Died ${g.died} · Compost ${g.remains.length}`;
   // Read by the browser test, and handy in the console.
   (window as Window & { __garden?: unknown }).__garden = {
     time: g.time,
